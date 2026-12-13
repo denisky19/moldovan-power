@@ -82,16 +82,18 @@
         };
 
         /* ---------- CONFIG ---------- */
-        // Programa "Postura + Rehab" (informe técnico-clínico, nov 2026). 5 días fuerza + 1 día postura/core/cardio + descanso.
-        const ORDER = ['back', 'quads', 'chest', 'hams', 'shoulders', 'posture', 'rest'];
+        // Fase temporal. Las plantillas anteriores se conservan aparte para no sobrescribirlas.
+        const planKey = t => 'descarga.' + t;
+        const ORDER = ['back', 'quads', 'recovery', 'hams', 'shoulders', 'posture', 'rest'];
         const DAYS = {
-            back:      { label: 'Espalda + bíceps',      short: 'Espalda', sub: 'Trapecio medio/inferior y romboides por encima del dorsal (2:1)', accent: '#10B981' },
-            quads:     { label: 'Cuádriceps + gemelos',  short: 'Cuád',    sub: 'Protección de menisco · flexión máx. 70-75° con carga',         accent: '#3B82F6' },
-            chest:     { label: 'Pecho + tríceps',       short: 'Pecho',   sub: 'Rango acortado · cero tirón sobre el esternón',                  accent: '#F43F5E' },
-            hams:      { label: 'Femoral + glúteo',      short: 'Femoral', sub: 'Sin peso muerto · cadera y rodilla estables',                    accent: '#F59E0B' },
-            shoulders: { label: 'Hombro + trapecio',     short: 'Hombro',  sub: 'Deltoides y músculos que llevan la escápula atrás y abajo',      accent: '#8B5CF6' },
-            posture:   { label: 'Postura + core (casa)', short: 'Postura', sub: 'En casa: esterilla, pared, toalla, banda y kettlebell · luego caminata o cardio',        accent: '#14B8A6' },
-            rest:      { label: 'Descanso',              short: 'Desc',    sub: 'Recuperación',                                                    accent: '#64748B' },
+            back:      { label: 'Espalda suave', short: 'Espalda', sub: 'Movilidad sin tirar de cargas ni colgarte', accent: '#10B981' },
+            quads:     { label: 'Cuádriceps + gemelos', short: 'Cuád', sub: 'Sin prensas. Evita la flexión profunda y los bloqueos.', accent: '#3B82F6' },
+            recovery:  { label: 'Recuperación', short: 'Recup.', sub: 'Descanso de empujes y agarres. Puedes descansar del todo.', accent: '#38BDF8' },
+            hams:      { label: 'Femoral + glúteo', short: 'Femoral', sub: 'Sin apoyo sobre el pecho ni apertura forzada de cadera', accent: '#F59E0B' },
+            shoulders: { label: 'Hombro suave', short: 'Hombro', sub: 'Brazos bajos y manos relajadas. Sin press ni pesas en las manos.', accent: '#A78BFA' },
+            posture:   { label: 'Postura + core', short: 'Postura', sub: 'Sin apoyo en las muñecas ni brazos por encima de la cabeza', accent: '#14B8A6' },
+            rest:      { label: 'Descanso', short: 'Desc.', sub: 'Descansar también forma parte del plan.', accent: '#94A3B8' },
+            chest:     { label: 'Pecho + tríceps', short: 'Pecho', sub: 'Sesión anterior', accent: '#F43F5E', legacy: true },
             // Días del programa anterior (solo para mostrar el historial)
             pull:      { label: 'Tracción (antiguo)',    short: 'Trac',    sub: 'Programa anterior', accent: '#047857', legacy: true },
             legs:      { label: 'Cadena post. (antiguo)', short: 'C.Post', sub: 'Programa anterior', accent: '#1D4ED8', legacy: true },
@@ -101,270 +103,133 @@
             light:     { label: 'Kettlebell (antiguo)',  short: 'Kettle',  sub: 'Programa anterior', accent: '#0F766E', legacy: true },
         };
 
+        const oldLabels = { back: 'Espalda + bíceps', shoulders: 'Hombro + trapecio', posture: 'Postura + core (casa)' };
+        const dayInfo = entry => {
+            const day = DAYS[entry.dayType] || DAYS.rest;
+            const label = entry.plan !== 'descarga' && oldLabels[entry.dayType];
+            return label ? { ...day, label } : day;
+        };
+
         // Zonas del semáforo de dolor (0-10). wrist/knee se mantienen por compatibilidad con el historial.
         const ZONES = [
             { k: 'sternum',  label: 'Esternón',               short: 'Esternón' },
-            { k: 'side',     label: 'Costado izq. (serrato)', short: 'Costado' },
+            { k: 'side',     label: 'Pecho lateral / costado izq.', short: 'Costado' },
             { k: 'shoulder', label: 'Hombro derecho',         short: 'Hombro' },
             { k: 'groin',    label: 'Ingle / pelvis',         short: 'Ingle' },
-            { k: 'knee',     label: 'Rodilla izq. (menisco)', short: 'Rodilla' },
+            { k: 'knee',     label: 'Rodillas', short: 'Rodilla' },
             { k: 'elbow',    label: 'Codos',                  short: 'Codo' },
-            { k: 'wrist',    label: 'Muñeca derecha',         short: 'Muñeca' },
+            { k: 'wrist',    label: 'Muñecas',         short: 'Muñeca' },
         ];
         const ZONE = Object.fromEntries(ZONES.map(z => [z.k, z]));
         const emptyPain = () => Object.fromEntries(ZONES.map(z => [z.k, 0]));
 
-        const BLOCKS = { warm: 'Calentamiento', mob: 'Movilidad torácica', post: 'Fuerza postural con banda', main: 'Entreno', core: 'Circuito core · 3 vueltas', cardio: 'Cardio', cool: 'Estiramientos', later: 'Después: caminata o gym' };
-        const BLOCK_ORDER = ['warm', 'mob', 'post', 'main', 'core', 'cardio', 'cool', 'later'];
+        const BLOCKS = { warm: 'Calentamiento', mob: 'Movilidad', post: 'Postura', main: 'Sesión', alt: 'Alternativas · elige una en lugar de la máquina', core: 'Core', cardio: 'Cardio', cool: 'Vuelta a la calma', later: 'Después' };
+        const BLOCK_ORDER = Object.keys(BLOCKS);
         const yt = (id) => `https://youtu.be/${id}`;
         const S = (n, extra = {}) => Array.from({ length: n }, () => ({ w: '', r: '', ...extra }));
         const T = (n, sec) => Array.from({ length: n }, () => ({ sec, done: false }));
-        const W = (n, w) => Array.from({ length: n }, () => ({ w: String(w), r: '' }));
-
-        /* Calentamientos y vuelta a la calma (comunes) */
-        const WARM_TORSO = [
-            { name: 'Extensión torácica en foam roller', kind: 'timer', block: 'warm', video: yt('_S0npbwGk44'), sets: T(1, 120),
-              target: '2 min · 12-15 respiraciones', cue: 'Rulo en la zona dorsal media-alta, brazos cruzados abrazando los hombros, pelvis en retroversión. Respira hondo abriendo las costillas.' },
-            { name: 'Rotación externa en polea o banda', kind: 'reps', block: 'warm', video: yt('wQdfeB80fqo'), sets: S(2),
-              target: '2 × 15 por brazo · peso mínimo', cue: 'Codo pegado al costado a 90°. Sin dolor. Prepara el hombro para los empujes.' },
-        ];
-        const WARM_LEGS = [
-            { name: 'Bici estática con sillín alto', kind: 'timer', block: 'warm', video: yt('deKw7ml6vsY'), sets: T(1, 360),
-              target: '6 min · resistencia baja', cue: 'Sillín alto: la rodilla no se dobla en exceso arriba. Cadencia suave, sin apretar.' },
-            { name: 'Movilidad de cadera 90/90', kind: 'timer', block: 'warm', video: yt('adRzu0Vz37s'), sets: T(1, 120),
-              target: '2 min sin carga', cue: 'Suave, para preparar la cadera antes de abductores y aductores.' },
-        ];
-        // Estiramientos suaves (tensión 4-5/10, nunca dolor). Los pitidos a la mitad marcan el cambio de lado.
-        const ST = (name, video, cue, extra = {}) => ({ name, kind: 'timer', block: 'cool', halfBeep: true, video, sets: T(2, 60), target: '2 × 30 s por lado', cue, ...extra });
-        const PEC_STRETCH = ST('Estiramiento de pectoral en pared o marco', yt('_-uIjOogBJo'), 'Codo a 45°, tensión suave (5/10) y sin dolor en el esternón.', { zones: ['sternum'] });
-        const LAT_STRETCH = ST('Estiramiento de dorsal en poste', yt('mZzqAueXuws'), 'Agarra un poste a la altura del pecho y lleva la cadera atrás y hacia fuera. El dorsal acortado es uno de los que te cierran el pecho.',
-            { zones: ['side'], cond: 'Suave. Si tira del costado izquierdo, hazlo solo del lado derecho o sáltalo.' });
-        const COOL_TORSO = [
-            { name: 'Suspensión pasiva en barra', kind: 'timer', block: 'cool', video: yt('PORNGj-x4Ao'), sets: T(2, 30), zones: ['side', 'wrist'],
-              target: '2 × 30 s', cond: 'Solo si el costado izquierdo está a 0-1/10. Si molesta, sáltala.', cue: 'Cuelga relajado, sin balancearte.' },
-            PEC_STRETCH,
-            LAT_STRETCH,
-            ST('Estiramiento de trapecio superior y cuello', yt('3LIhdRvaUSU'), 'Sentado, inclina la oreja hacia el hombro y deja caer el hombro contrario. Sin tirar fuerte de la cabeza.'),
-        ];
-        const COOL_LEGS = [
-            ST('Estiramiento de psoas de pie', yt('mJBhb8qNrBQ'), 'De pie en zancada corta (sin apoyar la rodilla en el suelo), mete la pelvis y empuja la cadera adelante. Rodilla de atrás algo flexionada.'),
-            ST('Estiramiento de isquios tumbado con toalla', yt('65x3Gh7Qnwk'), 'Boca arriba, sube la pierna con una toalla. Rodilla casi recta, pero sin bloquearla.'),
-            ST('Estiramiento de glúteo tumbado (figura 4)', yt('3lq7T6R_Gy0'), 'Boca arriba, tobillo sobre la rodilla contraria y acerca las piernas al pecho. Si molesta la rodilla operada, no fuerces el ángulo.', { zones: ['knee'] }),
-            ST('Estiramiento de gemelo en pared', yt('nJNGMK7_Pj4'), 'Manos en la pared, pierna de atrás estirada y talón en el suelo. Rodilla recta pero sin empujarla hacia atrás.'),
-        ];
-        const DIAPHRAGM = { name: 'Respiración diafragmática tumbado', kind: 'timer', block: 'cool', video: yt('TuPaMCsnxes'), sets: T(1, 180),
-            target: '3 min · 10-12 respiraciones lentas', cue: 'Abre las costillas hacia los lados. Al soltar el aire, relaja trapecios y cuello. También vale en la cama antes de dormir.' };
-        const cardio = (method, target, cue) => ({ name: 'Cardio zona 2', kind: 'cardio', block: 'cardio', target, cue, cardio: { method, km: '', time: '', ppm: '', rounds: '' } });
-        const CARDIO_CUE = 'Pulso constante 140-150. Nada de sprints (más de 160) mientras moleste el esternón o el costado.';
-
-        // Alternativas opcionales para sesiones nuevas, sin cargas heredadas.
-        const optional = (name, zones, cue, guide) => ({
-            name, kind: 'reps', zones, guide, optional: true, sets: S(1),
-            target: 'Opcional · sin carga · por lado',
-            cue, cond: 'Solo si tu fisio lo autoriza y no duele. Si molesta, para y omítelo.'
+        const CARDIO_CUE = 'Solo con autorización y sin síntomas. Ritmo cómodo, sin intervalos ni objetivo de pulso. Evita cargar las manos.';
+        const cardio = (method = 'walk') => ({
+            name: 'Cardio suave', kind: 'cardio', block: 'cardio', zones: ['knee', 'groin'], target: 'Opcional · a ritmo de conversación',
+            cue: CARDIO_CUE, cardio: { method, km: '', time: '', ppm: '', rounds: '' }
+        });
+        const bike = {
+            name: 'Bici estática con sillín alto', kind: 'timer', block: 'warm', video: yt('deKw7ml6vsY'), sets: T(1, 300),
+            target: 'Hasta 5 min · resistencia mínima', zones: ['knee', 'groin', 'wrist'],
+            cue: 'Ajusta el sillín para pedalear sin forzar ni bloquear la rodilla. Mantén las manos relajadas. Si hay pinchazo, para.'
+        };
+        const gentle = (name, zones, cue, guide, block = 'main') => ({
+            name, kind: 'reps', block, zones, guide, sets: S(1), target: 'Opcional · sin carga', cue
+        });
+        const machine = (name, zones, cue, video, rest = 90) => ({
+            name, kind: 'weighted', zones, cue, video, rest, sets: S(2), target: '1–2 series fáciles · solo si están pautadas'
         });
         const kneeGuide = 'https://www.cuh.nhs.uk/our-services/physiotherapy-outpatients/outpatient-physio-resources/resources/knee/early-knee-exercises/';
         const armGuide = 'https://www.leedsth.nhs.uk/patients/resources/elbow-exercises/';
-        const swaps = new Map([
-            ['Prensa inclinada', optional('Isométrico de cuádriceps tumbado', ['knee'],
-                'Con la pierna estirada, contrae suavemente el muslo contra la colchoneta y relaja. No fuerces la rodilla hacia atrás.', kneeGuide)],
-            ['Prensa a una pierna', optional('Elevación de pierna recta tumbado', ['knee', 'groin'],
-                'Boca arriba, con la otra rodilla doblada. Activa el muslo, eleva ligeramente la pierna recta y baja despacio.', kneeGuide)],
-            ['Elevaciones en Y en banco inclinado', { ...optional('Retracción escapular sentado', ['shoulder', 'sternum', 'side'],
-                'Con los brazos relajados, acerca suavemente los omóplatos hacia atrás y abajo. Relaja sin subir los hombros.',
-                'https://www.worcsacute.nhs.uk/leaflets/upper-limb-exercise/'), target: 'Opcional · sin carga' }],
-            ['Curl de bíceps con respaldo o predicador', optional('Flexión de codo con agarre neutro', ['wrist', 'elbow'],
-                'Sentado, brazo junto al cuerpo, pulgar arriba y mano relajada. Dobla el codo y vuelve despacio sin girar la muñeca.', armGuide)],
-            ['Curl de muñeca', null],
-            ['Curl de antebrazo', null],
-            ['Press francés con mancuernas en el suelo', optional('Extensión de codo sentado a un brazo', ['elbow', 'wrist', 'shoulder'],
-                'Un brazo cada vez. Mantén el codo junto al cuerpo y extiéndelo despacio sin bloquearlo. Vuelve sin forzar.', armGuide)],
-        ]);
-        const adaptPlan = list => list.flatMap(ex => {
-            if (!swaps.has(ex.name)) return [ex];
-            const alt = swaps.get(ex.name);
-            return alt ? [{ ...alt, block: ex.block || 'main' }] : [];
-        });
-
+        const scapula = gentle('Retracción escapular sentado', ['shoulder'],
+            'Deja los brazos a los lados. Acerca suavemente los omóplatos sin sacar el pecho ni forzar la postura. Relaja.',
+            'https://www.cuh.nhs.uk/patient-information/scapular-stabilisation-exercises/');
+        const heelSlide = gentle('Deslizamiento de talón tumbado', ['knee', 'groin'],
+            'Boca arriba, brazos relajados. Al soltar el aire, desliza un talón sin mover la pelvis. Vuelve y alterna, sin forzar la rodilla.',
+            'https://www.worcsacute.nhs.uk/leaflets/core-stability-1-physiotherapy/', 'core');
         const TEMPLATES = {
             back: [
-                ...WARM_TORSO,
-                { name: 'Dominadas con peso corporal', kind: 'reps', rest: 150, video: yt('UwhqxIELoug'), sets: S(3), zones: ['side', 'shoulder', 'wrist'],
-                  target: '3 series · para a 2 reps del fallo', cond: 'Solo si el costado izquierdo está a 0-1/10. Si no, haz dominadas escapulares (3 × 8).',
-                  alt: 'Cámbialas por dominadas escapulares 3 × 8: brazos rectos, solo bajar y juntar escápulas.',
-                  cue: 'Sube sacando pecho, sin encoger los hombros hacia las orejas. Sin lastre.' },
-                { name: 'Jalón al pecho', kind: 'weighted', rest: 120, range: [10, 12], inc: 2.5, video: yt('72q0tKij5uU'), zones: ['side', 'shoulder'],
-                  sets: [{ label: 'Aprox', w: '25', r: '15' }, { label: 'Aprox', w: '45', r: '8' }, ...W(3, 60)],
-                  target: '3 × 10-12 · 60-65 kg', alt: 'Baja a 45-50 kg y no te quedes sin aire en ninguna repetición.',
-                  cue: 'Torso 15° atrás, barra a la clavícula, pausa 1-2 s juntando escápulas. Suelta el aire al tirar (sin aguantar la respiración).' },
-                { name: 'Remo sentado agarre ancho', kind: 'weighted', rest: 120, range: [12, 12], inc: 2.5, video: yt('L_Rheo-rv4o'), sets: S(4), zones: ['side'],
-                  target: '4 × 12', alt: 'Baja un 20-30% el peso y alarga la pausa atrás.',
-                  cue: 'Codos abiertos 45-60°. Tira hacia la boca del estómago (no al ombligo) y aguanta 2 s juntando escápulas.' },
-                { name: 'Face pull con cuerda', kind: 'weighted', rest: 75, range: [12, 15], inc: 2.5, video: yt('X-xCQ1gh-kA'), sets: S(3), zones: ['shoulder'],
-                  target: '3 × 15', cue: 'Cuerda hacia la frente rotando hacia fuera (puños detrás de las orejas). Sustituye al pájaro en máquina con el pecho apoyado.' },
-                swaps.get('Curl de bíceps con respaldo o predicador'),
-                cardio('treadmill', '20-25 min · 140-150 ppm', 'Caminata inclinada o trote suave. ' + CARDIO_CUE),
-                ...COOL_TORSO,
+                scapula,
+                gentle('Flexión de codo con agarre neutro', ['wrist', 'elbow', 'shoulder'],
+                    'Sentado, brazo al costado, mano abierta y pulgar arriba. Dobla y estira el codo despacio. Omítelo si hay fatiga de muñeca.', armGuide),
+                cardio(),
             ],
             quads: [
-                ...WARM_LEGS,
-                { name: 'Sentadilla isométrica en pared', kind: 'timer', rest: 90, video: yt('7imrzDWGOtk'), sets: T(3, 45), zones: ['knee'],
-                  target: '3 × 40-45 s · unos 60° de flexión', alt: 'Omítela si hay molestias.',
-                  cue: 'Un palmo por encima del ángulo recto. Rodillas mirando al segundo dedo del pie.' },
-                { name: 'Extensión de cuádriceps', kind: 'weighted', rest: 90, range: [12, 15], inc: 2.5, video: yt('ndnA6yvGoqQ'), sets: S(4), zones: ['knee'],
-                  target: '4 × 12-15', alt: 'Peso ligero y solo la parte alta del recorrido, con pausas de 3 s arriba.',
-                  cue: 'Ajusta el rodillo para empezar a 75-80° (no doblar a tope). Sube en 2 s, aguanta 3 s arriba apretando el vasto interno, baja en 3 s.' },
-                swaps.get('Prensa inclinada'),
-                swaps.get('Prensa a una pierna'),
-                { name: 'Gemelo sentado en máquina', kind: 'weighted', rest: 60, range: [15, 15], inc: 5, video: yt('fRsvxLFYEh4'), sets: S(4),
-                  target: '4 × 15', cue: 'Pausa de 2 s arriba y 2 s abajo.' },
-                cardio('bike', '20 min · 140-150 ppm', 'Bici con sillín alto y tronco erguido, sin cargar peso en los codos. ' + CARDIO_CUE),
-                ...COOL_LEGS,
+                bike,
+                { name: 'Sentadilla isométrica en pared', kind: 'timer', rest: 90, sets: T(1, 15), zones: ['knee', 'groin'],
+                  target: 'Opcional · hasta 15 s', cue: 'Solo en un ángulo cómodo y poco profundo, sin apretar las manos ni contener el aire. Si molesta, omítela.' },
+                machine('Extensión de cuádriceps', ['knee'],
+                    'Recorrido cómodo y controlado. Evita doblar a fondo o bloquear la rodilla al extender. Sin tirar de los agarres.', yt('ndnA6yvGoqQ')),
+                machine('Gemelo sentado en máquina', ['knee'],
+                    'Sube y baja los talones con control. Evita forzar la rodilla y apretar los agarres.', yt('fRsvxLFYEh4'), 60),
+                gentle('Isométrico de cuádriceps tumbado', ['knee'],
+                    'Alternativa a la máquina. Activa suavemente el muslo contra la colchoneta y relaja sin empujar la rodilla hacia atrás.', kneeGuide, 'alt'),
+                gentle('Elevación de pierna recta tumbado', ['knee', 'groin'],
+                    'Boca arriba, con la otra rodilla doblada. Eleva un poco la pierna recta y baja despacio. Para si tira de la ingle.', kneeGuide, 'alt'),
             ],
-            chest: [
-                ...WARM_TORSO,
-                { name: 'Press de pecho en máquina (agarre neutro)', kind: 'weighted', rest: 120, range: [10, 12], inc: 2.5, video: yt('d-gwsl5BlMQ'), zones: ['sternum', 'side', 'shoulder'],
-                  sets: [{ label: 'Aprox', w: '10', r: '15' }, { label: 'Aprox', w: '17.5', r: '8' }, ...W(3, 25)],
-                  target: '3 × 10-12 · 25-27,5 kg por lado', alt: 'Baja a 17,5-20 kg por lado y recorta más el recorrido.',
-                  cue: 'Frena 2-3 cm antes del tope. Los codos nunca pasan por detrás de la línea del tronco.' },
-                { name: 'Press con mancuernas en el suelo (neutro)', kind: 'weighted', rest: 120, range: [10, 12], inc: 2, video: yt('aHZuTZBrRAs'), sets: W(3, 16), zones: ['sternum', 'side', 'wrist'],
-                  target: '3 × 10-12 · 16-20 kg por mano', alt: 'Baja a 10-12 kg por mano.',
-                  cue: 'Tumbado en el suelo con agarre neutro: el suelo hace de tope y protege el esternón. Sustituye para siempre a las aperturas.' },
-                { name: 'Band pull-apart o face pull', kind: 'reps', rest: 45, video: yt('5OvpIHIaWDA'), sets: S(3),
-                  target: '3 × 15 suaves', cue: 'Intercálalo entre series para mantener las escápulas activas en el día de empuje.' },
-                { name: 'Tríceps en polea alta (cuerda o V)', kind: 'weighted', rest: 75, range: [12, 12], inc: 2.5, video: yt('uZg6VtRhwQY'), sets: S(3), zones: ['wrist', 'elbow'],
-                  target: '3 × 12', cue: 'Hombros fijos atrás y abajo. Solo se mueve el antebrazo.' },
-                swaps.get('Press francés con mancuernas en el suelo'),
-                cardio('treadmill', '20-25 min · 140-150 ppm', CARDIO_CUE),
-                ...COOL_TORSO,
+            recovery: [
+                { name: 'Pauta de fisioterapia', kind: 'checklist', done: false, zones: ['wrist', 'elbow'],
+                  cue: 'Registra solo lo que te haya indicado tu fisio. Si no tienes pauta de ejercicios, descansa.' },
+                gentle('Extensión de codo sentado a un brazo', ['elbow', 'wrist', 'shoulder'],
+                    'Un brazo cada vez, mano abierta y codo pegado al cuerpo. Extiende despacio sin bloquear el codo. Sin llevar el brazo hacia arriba.', armGuide),
+                cardio(),
             ],
             hams: [
-                ...WARM_LEGS,
-                { name: 'Abductores en máquina (abrir)', kind: 'weighted', rest: 75, range: [15, 15], inc: 5, video: yt('7Oa_6915l3M'), zones: ['groin'],
-                  sets: [{ label: 'Cal.', w: '15', r: '15' }, { label: 'Cal.', w: '20', r: '15' }, ...S(4)],
-                  target: '2 de calentamiento + 4 × 15', alt: 'Peso mínimo y tope todavía más cerrado.',
-                  cue: 'Las 2 de calentamiento con el tope 2 puntos más cerrado (sin abrir del todo). Pausa de 2 s abierto, tronco erguido.' },
-                { name: 'Hip thrust en máquina', kind: 'weighted', rest: 120, range: [10, 12], inc: 5, video: yt('gdUC0EFGWfQ'), sets: S(4), zones: ['knee'],
-                  target: '4 × 10-12', alt: 'Baja un 20-30% el peso.',
-                  cue: 'Pies colocados para que arriba las tibias queden verticales. Barbilla recogida, aguanta 2 s arriba.' },
-                { name: 'Curl femoral sentado', kind: 'weighted', rest: 90, range: [12, 12], inc: 2.5, video: yt('CBCPBnMzsMI'), sets: S(4), zones: ['knee'],
-                  target: '4 × 12', alt: 'Peso ligero y recorrido corto. Si pincha detrás de la rodilla, para.',
-                  cue: 'Al volver, frena 5° antes de estirar del todo: el rodillo nunca debe llevar la rodilla a hiperextensión.' },
-                { name: 'Curl femoral tumbado', kind: 'weighted', rest: 90, range: [12, 15], inc: 2.5, video: yt('9xbBr5Ytl8c'), sets: S(3), zones: ['knee'],
-                  target: '3 × 12-15', alt: 'Peso ligero y recorrido corto.',
-                  cue: 'No te agarres fuerte encogiendo los hombros (protege el esternón). Deja 5° de flexión al bajar.' },
-                { name: 'Aductores en máquina (cerrar)', kind: 'weighted', rest: 75, range: [15, 15], inc: 5, video: yt('udHXS4AD2iI'), sets: S(3), zones: ['groin'],
-                  target: '3 × 15 · rango corto/moderado', alt: 'Recorta todavía más la apertura.',
-                  cue: 'Nunca busques el estiramiento máximo: es lo que dispara el pinchazo en el pubis.' },
-                cardio('treadmill', '20 min suaves · 140-150 ppm', CARDIO_CUE),
-                ...COOL_LEGS,
+                bike,
+                machine('Hip thrust en máquina', ['knee', 'groin'],
+                    'Solo con cinturón, sin tirar de las asas ni sujetar el peso con las manos. Respira con normalidad. Omítelo si exige demasiada flexión de rodilla.', yt('gdUC0EFGWfQ'), 120),
+                machine('Curl femoral sentado', ['knee', 'groin'],
+                    'Espalda apoyada, manos relajadas. Controla la vuelta sin bloquear la rodilla ni forzar la flexión.', yt('CBCPBnMzsMI')),
+                gentle('Contracción de glúteos sin carga', ['groin', 'knee'],
+                    'Sentado o boca arriba, contrae suavemente los glúteos y relaja. Mantén la respiración natural y evita el pinchazo de ingle.',
+                    'https://www.cuh.nhs.uk/patient-information/exercises-for-hip-movement/', 'alt'),
             ],
             shoulders: [
-                ...WARM_TORSO,
-                { name: 'Press de hombro en máquina (agarre neutro)', kind: 'weighted', rest: 120, range: [10, 12], inc: 2.5, video: yt('NjZy28n8Qto'), zones: ['shoulder', 'sternum'],
-                  sets: [{ label: 'Aprox', w: '7.5', r: '15' }, { label: 'Aprox', w: '12.5', r: '8' }, ...W(3, 17.5)],
-                  target: '3 × 10-12 · 17,5-20 kg', alt: 'Baja a 10-12,5 kg y para un poco antes de la barbilla.',
-                  cue: 'Solo después de las rotaciones externas. Palmas enfrentadas, codos 45° adelante. Baja solo hasta la barbilla.' },
-                { name: 'Elevaciones laterales en máquina', kind: 'weighted', rest: 75, range: [12, 15], inc: 2.5, video: yt('aKDYtQbCKWY'), sets: S(4), zones: ['shoulder'],
-                  target: '4 × 12-15', cue: 'Lleva los codos hacia las paredes. No subas de 90° ni encojas el cuello.' },
-                { name: 'Deltoides posterior sin apoyar el pecho', kind: 'weighted', rest: 75, range: [12, 15], inc: 1, video: yt('b0IK-daWMm0'), sets: S(4), zones: ['sternum'],
-                  target: '4 × 15',
-                  cue: 'A) Cruce de poleas altas a la altura de los ojos. B) Pájaros con 4-6 kg apoyando la FRENTE en el banco, no el pecho. C) Máquina sentado a 2-3 cm del cojín.' },
-                { name: 'Encogimientos de trapecio de pie', kind: 'weighted', rest: 90, range: [12, 15], inc: 2, video: yt('NDFLF-IhIrY'), sets: S(4), zones: ['knee', 'wrist'],
-                  target: '4 × 12-15', alt: 'Hazlos sentado o con el pecho apoyado en un banco inclinado (vídeo en Guía).',
-                  cue: 'Mirada al suelo a 1 m, rodillas con 5° de flexión (NUNCA bloqueadas). Torso 15° adelante, mancuernas a los lados. Hombros arriba y atrás en diagonal, 2 s arriba.' },
-                swaps.get('Elevaciones en Y en banco inclinado'),
-                cardio('treadmill', '20-25 min · 140-150 ppm', CARDIO_CUE),
-                ...COOL_TORSO,
+                gentle('Círculos de hombros sentado', ['shoulder'],
+                    'Manos relajadas sobre los muslos. Mueve los hombros en círculos pequeños y cómodos. Para ante cualquier molestia.',
+                    'https://www.worcsacute.nhs.uk/leaflets/upper-limb-exercise/', 'warm'),
+                scapula,
+                machine('Elevaciones laterales en máquina', ['shoulder', 'wrist', 'elbow'],
+                    'Solo si el apoyo es en los brazos y puedes dejar las manos relajadas. Recorrido corto por debajo de los hombros, sin buscar el límite. Si molesta desde el inicio, omítelo.'),
+                cardio(),
             ],
             posture: [
-                { name: 'Extensión torácica con toalla o foam roller', kind: 'reps', block: 'mob', video: yt('dcw3gNm-1bM'), sets: S(2),
-                  target: '2 × 12 respiraciones', cue: 'En casa vale una toalla enrollada bajo la zona dorsal media-alta. Brazos cruzados, respiración profunda abriendo costillas.' },
-                { name: 'Rotación torácica tumbado de lado (libro abierto)', kind: 'reps', block: 'mob', video: yt('irlVAgSjFCE'), sets: S(2),
-                  target: '2 × 10 por lado', cue: 'Rodillas juntas y dobladas, abre el brazo de arriba siguiéndolo con la mirada. No carga el brazo ni el serrato.' },
-                { name: 'Wall slides (ángeles en la pared)', kind: 'reps', block: 'mob', video: yt('gr3i4mU5kBc'), sets: S(3), zones: ['shoulder'],
-                  target: '3 × 10 lentas', cue: 'Espalda, glúteos y cabeza pegados a la pared. Brazos de W a Y sin arquear la zona lumbar.' },
-                { name: 'Retracción cervical (chin tuck)', kind: 'reps', block: 'mob', video: yt('TXfCQX-50LI'), sets: S(2),
-                  target: '2 × 10 · 3 s', cue: 'Mete la barbilla hacia atrás (papada) sin bajar la cabeza. Corrige la cabeza adelantada.' },
-                { name: 'Y-T-W boca abajo', kind: 'reps', block: 'mob', video: yt('rGpqCrupSGA'), sets: S(2), zones: ['sternum'],
-                  target: '2 × 10', alt: 'Hazlas de pie con el tronco inclinado, sin apoyar el pecho en el suelo.',
-                  cue: 'Escápulas atrás y abajo antes de levantar los brazos. Sin peso o con muy poco.' },
-                { name: 'Rotación externa con banda', kind: 'reps', block: 'post', video: yt('wQdfeB80fqo'), sets: S(2), zones: ['shoulder'],
-                  target: '2 × 15 por brazo', cue: 'Codo pegado al costado a 90°. Fortalece el infraespinoso, que tira del hombro hacia atrás.' },
-                { name: 'Band pull-apart', kind: 'reps', block: 'post', video: yt('5OvpIHIaWDA'), sets: S(3),
-                  target: '3 × 15', cue: 'Brazos rectos a la altura del pecho, abre la banda juntando escápulas. Sin encoger hombros.' },
-                { name: 'Bird dog', kind: 'reps', block: 'core', video: yt('hUIrLbMnglY'), sets: S(3), zones: ['side', 'wrist'],
-                  target: '3 × 10 por lado · 3 s en extensión', alt: 'Hazlo solo con las piernas (manos apoyadas, sin levantar el brazo).',
-                  cue: 'Espalda quieta como una mesa. Estira brazo y pierna contrarios y aguanta 3 s.' },
-                { name: 'Dead bug', kind: 'reps', block: 'core', video: yt('0JFVLaTLzHg'), sets: S(3),
-                  target: '3 × 10 por lado', cue: 'Zona lumbar pegada a la esterilla y costillas bajas cerradas todo el rato.' },
-                { name: 'Press Pallof con banda en la puerta', kind: 'reps', block: 'core', video: yt('paOG670vr9c'), sets: S(3), zones: ['side'],
-                  target: '3 × 12 por lado · pausa 2 s', cue: 'Banda anclada en el marco a la altura del pecho. Brazos al frente 2 s sin dejar que te gire.' },
-                { name: 'Paseo del granjero a una mano', kind: 'timer', block: 'core', halfBeep: true, video: yt('58zoUXlwDRM'), sets: T(3, 80), zones: ['side', 'wrist', 'knee'],
-                  target: '3 × 40 s por mano · kettlebell o mochila con peso', alt: 'Empieza con 12-16 kg.',
-                  cue: 'Por el pasillo. Hombros atrás, pecho alto, rodillas sin bloquear. Pita a la mitad: cambia de mano.' },
-                PEC_STRETCH,
-                { ...LAT_STRETCH, name: 'Estiramiento de dorsal en marco de puerta', cue: 'Agarra el marco a la altura del pecho y lleva la cadera atrás y hacia fuera.' },
-                DIAPHRAGM,
-                { name: 'Caminata o cardio en el gym', kind: 'cardio', block: 'later', target: '40-45 min · zona 2',
-                  cue: 'Caminata rápida por la calle o cardio en el gym. Si caminando no llegas a 140 ppm, no pasa nada: aquí cuenta la duración. Nada de sprints.',
-                  cardio: { method: 'walk', km: '', time: '', ppm: '', rounds: '' } },
+                { ...gentle('Retracción cervical (chin tuck)', ['shoulder'],
+                    'Desliza la cabeza suavemente hacia atrás sin bajar la barbilla ni forzar el cuello.', null, 'mob'), video: yt('TXfCQX-50LI') },
+                heelSlide,
+                cardio(),
             ],
             rest: [
-                { name: 'Paseo suave o movilidad libre', kind: 'checklist', done: false, cue: 'Descanso activo: nada de cargas.' },
-                { name: 'Yoga postural (10 min, opcional)', kind: 'checklist', done: false, video: yt('b74nFL12E2Y'), cue: 'Sesión corta de Yoga con Palo y Dan. Sáltate cualquier postura que moleste el esternón.' },
+                { name: 'Día de descanso', kind: 'checklist', done: false, cue: 'Sin objetivo de actividad. Puedes anotar cómo te encuentras tras la última sesión.' },
             ],
         };
-        const SUGGEST = {};
 
-        // Lista negra (sección 3 del informe). Se avisa al añadir un ejercicio que coincida.
+        // Aviso también al añadir ejercicios manuales. Las rutinas guardadas siguen siendo registros editables.
         const BLACKLIST = [
-            { re: /fondo|\bdips?\b|paralelas/i, why: 'fondos en paralelas' },
-            { re: /lastrad/i, why: 'ejercicios lastrados (dominadas/fondos)' },
-            { re: /pec ?deck|apertura|\bfly|flyes|contractora/i, why: 'aperturas / pec deck (abren el esternón bajo carga)' },
-            { re: /crunch|encogimiento abdominal|abdominal(es)? (en )?(suelo|máquina|polea)/i, why: 'crunches (tiran del esternón y las costillas)' },
-            { re: /plancha|plank/i, why: 'planchas boca abajo mientras moleste el costado' },
-            { re: /sentadilla (libre|con barra|trasera|frontal)|back squat/i, why: 'sentadilla libre con barra (menisco)' },
-            { re: /peso muerto|deadlift|rumano/i, why: 'peso muerto convencional o rumano pesado' },
-            { re: /sprint|hiit/i, why: 'sprints o HIIT (más de 170 ppm) mientras haya inflamación' },
+            { re: /dominada|jal[oó]n|remo|face\s*pull|suspensi[oó]n|colgar|pull.?up|chin.?up|pull.?apart|granjero|farmer|encogimientos? de trapecio|kettlebell|pesa rusa/i, why: 'agarre sostenido o tracción' },
+            { re: /curl(?! femoral)|mu[nñ]eca con peso|tr[ií]ceps en polea|wrist curl|predicador/i, why: 'carga directa en muñeca o codo' },
+            { re: /\bpress\b|fondo|\bdips?\b|paralelas|lastrad|flexiones|push.?up|pec[ck]? ?deck|apertura|\bfly|contractora|deltoides posterior|p[aá]jaros/i, why: 'empuje, apertura o apoyo de pecho' },
+            { re: /estiramiento de (pectoral|dorsal)|pullover|pull.over|tras nuca|overhead|elevaciones? en y\b|y-t-w|wall slide|[áa]ngel|libro abierto|extensi[oó]n tor[aá]cica|foam roller/i, why: 'extensión o estiramiento del tórax' },
+            { re: /crunch|encogimiento abdominal|abdominales|plancha|plank|bird.?dog|pallof|dead.?bug|boca abajo|curl femoral tumbado/i, why: 'carga del tronco o apoyo en pecho o manos' },
+            { re: /prensa|sentadilla (libre|con barra|trasera|frontal)|back squat|peso muerto|deadlift|rumano|abductores|aductores|90\/90/i, why: 'movimiento de rodilla o cadera en pausa' },
+            { re: /sprint|hiit/i, why: 'intervalos intensos' },
         ];
-        const blacklisted = (name) => { const b = BLACKLIST.find(x => x.re.test(name || '')); return b ? b.why : null; };
-
-        // Biblioteca de vídeos del informe (todos comprobados el 17/11/2026)
-        const LIBRARY = [
-            { title: 'Dolor de esternón en fondos (costocondritis)', items: [
-                ['Juan Gasón · Por qué te duele el pecho en fondos', yt('CorD5gv4TLM')],
-                ['Miguel Tirado · Dolor de esternón en fondos', yt('Xy-zn6t4kUk')],
-                ['Calisthenicmovement · Fix your dips', yt('l5d_LyuaWKk')],
-                ['Jake Williams · Exercises that fixed my pain with dips', yt('F-kY0YoLLvw')],
-            ] },
-            { title: 'Movilidad torácica y escápula (fisio)', items: [
-                ['PhysioWods · Movilidad para la hipercifosis dorsal', yt('g9Jj9Igw-_w')],
-                ['PhysioWods · 4 ejercicios de movilidad torácica', yt('Amtg-XFDIaI')],
-                ['Julia Reppel · 10 min thoracic spine mobility', yt('426rzPkx4D8')],
-                ['FisioOnline · 6 ejercicios para la cintura escapular', yt('vTU2AXyCgyA')],
-                ['FisioOnline · Fortalecer la espalda', yt('72Dkz4gN4K4')],
-                ['Marcos Sacristán · 5 ejercicios para la postura encorvada', yt('9uC-UzbDdos')],
-                ['Marcos Sacristán · Rutina para la dorsalgia', yt('aS3poR9aY3s')],
-            ] },
-            { title: 'Encogimientos de trapecio', items: [
-                ['Equus Gym · Encogimiento en banco inclinado', yt('zI2fCWfuphg')],
-                ['Angel Quintana · Incline shrug', yt('mhSF1aio128')],
-                ['BlueGym · La mejor manera de hacer encogimientos', yt('NDFLF-IhIrY')],
-            ] },
-            { title: 'Sesiones guiadas de pilates y yoga postural', items: [
-                ['Anabel Otero · Pilates espalda alta (20 min)', yt('Y5XndphLtQU')],
-                ['Anabel Otero · Yoga para corregir la postura (24 min)', yt('m8lC-dUJHTM')],
-                ['Pia Yoga · Abrir pecho, hombros y espalda alta (31 min)', yt('RPATAvHbunA')],
-                ['Xuan Lan · Apertura de pecho (18 min)', yt('rdHLRphdNTg')],
-                ['Yoga con Palo y Dan · Mejorar tu postura (10 min)', yt('b74nFL12E2Y')],
-                ['Lista · Softer Pilates: estiramientos', 'https://www.youtube.com/playlist?list=PLzqibNKHX3EAHIc6GYrNdnDAel0z3Qq9D'],
-                ['Lista · Bienestar Pilates: espalda sana', 'https://www.youtube.com/playlist?list=PLVRRURfeLKaj_ZuzRJdUgYyxhkinkpVqY'],
-                ['Lista · Yoga con Palo y Dan: postura', 'https://www.youtube.com/playlist?list=PL6gYJugYq9xQEUcpyEaWGU0Xn1pjcC9CK'],
-                ['Lista · Anabel Otero: cuello y hombros', 'https://www.youtube.com/playlist?list=PL8dEq9uyxbLCi89GCajHcKvRXmiZWQXEW'],
-                ['Lista · Inma Alhambra: hombros y espalda', 'https://www.youtube.com/playlist?list=PLyEHZUFWrP4OdxzbbdEbjEQSLwx1tpQ1W'],
-            ] },
-        ];
+        const blacklisted = name => BLACKLIST.find(x => x.re.test(name || ''))?.why;
+        const EMERGENCY = 'Si tienes dolor de pecho ahora o aparece al entrenar, para, siéntate y llama al 112.';
+        const PAUSE_KEY = 'mp2_paused';
+        const cleanPaused = items => {
+            const names = new Map();
+            for (const n of Array.isArray(items) ? items : []) {
+                if (typeof n === 'string' && n.trim()) names.set(keyName(n), n.trim());
+            }
+            return [...names.values()];
+        };
+        const loadPaused = () => { try { return cleanPaused(JSON.parse(localStorage.getItem(PAUSE_KEY))); } catch { return []; } };
 
         const dstr = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
         const todayStr = () => dstr(new Date());
@@ -389,21 +254,17 @@
             }
             return null;
         };
-        const seed = (base, hist, date) => {
-            const list = JSON.parse(JSON.stringify(base));
-            for (const ex of list) {
-                delete ex.userNote; // Las notas pertenecen a la sesión, nunca a la plantilla.
-                if (ex.kind !== 'weighted' || ex.optional) continue;
-                const prior = previous(hist, date, ex);
-                if (!prior) continue;
-                const sets = prior.ex.sets.filter(s => !isWarmSet(s));
-                ex.sets.filter(s => !isWarmSet(s)).forEach((s, i) => {
-                    const p = sets[i];
-                    if (Number(p?.r) > 0 && p.w != null && p.w !== '') s.w = String(p.w);
-                });
-            }
-            return list;
-        };
+        // El último peso se ve como referencia. Las casillas de un día nuevo siempre empiezan vacías.
+        const seed = (base, paused) => JSON.parse(JSON.stringify(base))
+            .filter(ex => !paused.some(n => keyName(n) === keyName(ex.name)))
+            .map(ex => {
+                delete ex.userNote;
+                if (ex.kind === 'weighted' || ex.kind === 'reps') ex.sets = S(ex.sets?.length || 1);
+                if (ex.kind === 'timer') ex.sets.forEach(st => { st.done = false; });
+                if (ex.kind === 'checklist') ex.done = false;
+                if (ex.kind === 'cardio') ex.cardio = { ...cardio().cardio, method: ex.cardio?.method || 'walk' };
+                return ex;
+            });
         const shortDate = date => date.split('-').reverse().join('/');
         const summary = ex => {
             if (ex.kind === 'checklist') return 'Hecho';
@@ -422,10 +283,9 @@
         };
         const relatedVariants = { 'Hip thrust en máquina': 'Hip Thrust a una pierna' };
         const CARDIO_METHODS = { treadmill: 'Cinta incl.', walk: 'Caminar', bike: 'Bici', elliptical: 'Elíptica', hiit: 'HIIT' };
-        const CARDIO_OFFER = ['treadmill', 'walk', 'bike', 'elliptical']; // HIIT queda fuera mientras haya inflamación
-        const HR_CAP = 160;
+        const CARDIO_OFFER = ['walk', 'bike'];
         const KINDS = { weighted: 'Peso + reps', reps: 'Solo reps', timer: 'Temporizador', checklist: 'Checklist', cardio: 'Cardio' };
-        const shapeFor = (kind) => kind === 'checklist' ? { done: false } : kind === 'cardio' ? { cardio: { method: 'treadmill', km: '', time: '', ppm: '', rounds: '' } } : kind === 'timer' ? { sets: [{ sec: 60, done: false }] } : { sets: [{ w: '', r: '' }] };
+        const shapeFor = (kind) => kind === 'checklist' ? { done: false } : kind === 'cardio' ? { cardio: { method: 'walk', km: '', time: '', ppm: '', rounds: '' } } : kind === 'timer' ? { sets: [{ sec: 60, done: false }] } : { sets: [{ w: '', r: '' }] };
         const loadTemplates = () => { try { return JSON.parse(localStorage.getItem('mp2_templates')) || {}; } catch { return {}; } };
 
         /* ---------- MIGRACIÓN ---------- */
@@ -442,7 +302,7 @@
             let exercises = e.exercises;
             if (!exercises && Array.isArray(e.exs)) exercises = e.exs.map(x => ({ name: x.n || 'Ejercicio', kind: 'weighted', sets: (x.s || []).map(s => ({ w: s.w ?? '', r: s.r ?? '' })) }));
             if (Array.isArray(exercises)) exercises.forEach(ex => { if (ex && ex.name === 'Dips (sin lastre)') ex.name = 'Dips'; });
-            return { id: e.id || Date.now() + Math.random(), date: e.date || todayStr(), dayType, bw: e.bw ?? '', pain: normPain(e.pain), painSet: e.painSet ?? true, notes: e.notes || '', exercises: Array.isArray(exercises) ? exercises : [] };
+            return { ...(e.plan ? { plan: e.plan } : {}), id: e.id || Date.now() + Math.random(), date: e.date || todayStr(), dayType, bw: e.bw ?? '', pain: normPain(e.pain), painSet: e.painSet ?? true, notes: e.notes || '', exercises: Array.isArray(exercises) ? exercises : [] };
         };
         const profileFrom = (p = {}) => ({ bw: p.bw ?? 85, oneRM: p.oneRM ?? p.pullRef ?? p.pull ?? 40 });
         const loadProfile = () => profileFrom(JSON.parse(localStorage.getItem('mp2_prof') || localStorage.getItem('mp_prof') || '{}'));
@@ -501,8 +361,8 @@
         const Card = ({ children, className = '' }) => (<div className={`bg-[#121826] border border-white/[0.06] rounded-3xl ${className}`}>{children}</div>);
         // Slider propio: solo se mueve arrastrando la bolita en horizontal. Un toque en la barra
         // (o en la bolita sin arrastrar) no cambia nada, y deslizar en vertical sigue haciendo scroll.
-        const PainSlider = ({ label, value, onChange }) => {
-            const col = value >= 5 ? '#F43F5E' : value >= 3 ? '#F59E0B' : '#10B981';
+        const PainSlider = ({ label, value, onChange, thorax }) => {
+            const col = value >= 5 || (value > 0 && thorax) ? '#F43F5E' : value > 0 ? '#F59E0B' : '#10B981';
             const track = useRef(null);
             const drag = useRef(null);
             const pct = value * 10;
@@ -555,7 +415,7 @@
             </>);
         };
 
-        const TimerSet = ({ st, halfBeep, accent, onChange, onDel, canDel }) => {
+        const TimerSet = ({ st, enabled, halfBeep, accent, onChange, onDel, canDel }) => {
             const dur = Number(st.sec) || 0;
             const [rem, setRem] = useState(dur);
             const [run, setRun] = useState(false);
@@ -563,6 +423,7 @@
             useEffect(() => { if (!run) setRem(dur); }, [dur]);
             useEffect(() => () => clearInterval(iv.current), []);
             const stop = () => { clearInterval(iv.current); setRun(false); };
+            useEffect(() => { if (!enabled) stop(); }, [enabled]);
             const start = () => {
                 resumeAudio(); let cur = rem <= 0 ? dur : rem; setRem(cur); setRun(true); clearInterval(iv.current);
                 iv.current = setInterval(() => {
@@ -586,7 +447,7 @@
                     )}
                     <div className="flex items-center gap-2">
                         {st.done && !run && <span className="text-xs font-bold" style={{ color: accent }}>✓</span>}
-                        <button onClick={run ? stop : start} className="tap p-2 rounded-full" style={{ background: accent, color: '#fff' }}><Ic d={run ? I.pause : I.play} s={18} /></button>
+                        {enabled && <button aria-label={run ? 'Pausar temporizador' : 'Iniciar temporizador'} onClick={run ? stop : start} className="tap p-2 rounded-full" style={{ background: accent, color: '#fff' }}><Ic d={run ? I.pause : I.play} s={18} /></button>}
                         <button onClick={() => { stop(); setRem(dur); onChange({ ...st, done: false }); }} className="tap text-slate-500 p-1"><Ic d={I.reload} s={16} /></button>
                         {canDel && <button onClick={onDel} className="tap text-slate-700 p-1"><Ic d={I.trash} s={15} /></button>}
                     </div>
@@ -619,23 +480,21 @@
         };
 
         const CardioBlock = ({ ex, accent, onChange }) => {
-            const c = ex.cardio || { method: 'treadmill' };
+            const c = ex.cardio || { method: 'walk' };
             const set = (k, v) => onChange({ ...ex, cardio: { ...c, [k]: v } });
             // Se llama como función (no como <F/>) para que el input no se vuelva a montar y pierda el foco al teclear.
             const F = (k, label) => (<div key={k} className="bg-[#0B0F19] rounded-xl px-3 py-2 border border-white/[0.06] flex-1"><label className="text-[9px] block text-slate-500 font-bold uppercase">{label}</label><input type="number" inputMode="decimal" placeholder="0" value={c[k] || ''} onChange={e => set(k, e.target.value)} className="bg-transparent w-full font-black outline-none" /></div>);
             const methods = CARDIO_OFFER.includes(c.method) ? CARDIO_OFFER : [...CARDIO_OFFER, c.method];
-            const ppm = Number(c.ppm) || 0;
             return (<div className="p-4 space-y-3">
-                <div className="grid grid-cols-4 gap-1.5">{methods.map(m => <button key={m} onClick={() => set('method', m)} className="py-2 rounded-lg text-[11px] font-bold tap border" style={c.method === m ? { background: accent, borderColor: accent, color: '#fff' } : { borderColor: '#ffffff14', color: '#64748b' }}>{CARDIO_METHODS[m] || m}</button>)}</div>
+                <div className="grid grid-cols-2 gap-1.5">{methods.map(m => <button key={m} onClick={() => set('method', m)} className="py-2 rounded-lg text-[11px] font-bold tap border" style={c.method === m ? { background: accent, borderColor: accent, color: '#fff' } : { borderColor: '#ffffff14', color: '#64748b' }}>{CARDIO_METHODS[m] || m}</button>)}</div>
                 {c.method === 'hiit' ? <div className="flex gap-2">{F('rounds', 'Rondas')}{F('ppm', 'Pulsaciones med.')}</div>
                 : c.method === 'elliptical' ? <div className="flex gap-2">{F('time', 'Tiempo (min)')}{F('ppm', 'Pulsaciones med.')}</div>
                 : <div className="flex gap-2">{F('km', 'Km')}{F('time', 'Tiempo (min)')}{F('ppm', 'Puls. med.')}</div>}
-                {ppm > HR_CAP && <p className="text-[11px] font-bold rounded-xl p-2.5" style={{ color: '#FDA4AF', background: '#F43F5E1A' }}>Más de {HR_CAP} ppm. Mientras moleste el esternón o el costado, quédate en 140-150 (nada de sprints).</p>}
             </div>);
         };
 
         // ex.note contiene indicaciones de las rutinas antiguas. La anotación personal es independiente.
-        const ExerciseNote = ({ ex, accent, onChange }) => {
+        const ExerciseNote = ({ ex, accent, onChange, paused, onPause }) => {
             const [open, setOpen] = useState(false);
             const field = useRef(null);
             React.useLayoutEffect(() => {
@@ -653,16 +512,21 @@
                         <button type="button" className="tap text-xs font-bold min-h-11 px-2" style={{ color: accent }}
                             onClick={() => setOpen(false)}>Listo</button>
                     </div>
-                    <textarea ref={field} rows={2} aria-label={`Nota de ${ex.name}`} placeholder="Sensaciones, ajustes de la máquina…"
+                    <textarea ref={field} rows={2} aria-label={`Nota de ${ex.name}`} placeholder="Zona, gesto, molestias al terminar y a las 24–48 h…"
                         className="block w-full rounded-xl bg-[#0B0F19] p-3 text-slate-100 border border-white/10 focus:border-[var(--accent)] outline-none scroll-mb-28"
                         value={ex.userNote || ''} onChange={ev => onChange(ev.target.value)}
                         onKeyDown={ev => { if (ev.key === 'Escape') setOpen(false); }} />
-                </div> : <button type="button" className="tap w-full text-left" aria-label={`${label} · ${ex.name}`} onClick={() => setOpen(true)}>
-                    <span className="flex items-center gap-1.5 min-h-11 text-xs font-bold text-slate-400">
-                        <Ic d={hasText ? I.book : I.plus} s={15} />{label}
-                    </span>
-                    {hasText && <span className="block whitespace-pre-wrap break-words pb-3 text-sm text-slate-200">{ex.userNote}</span>}
-                </button>}
+                </div> : <div className="flex items-start gap-1">
+                    <button type="button" className="tap flex-1 min-w-0 text-left" aria-label={`${label} · ${ex.name}`} onClick={() => setOpen(true)}>
+                        <span className="flex items-center gap-1.5 min-h-11 text-xs font-bold text-slate-400">
+                            <Ic d={hasText ? I.book : I.plus} s={15} />{label}
+                        </span>
+                        {hasText && <span className="block whitespace-pre-wrap break-words pb-3 text-sm text-slate-200">{ex.userNote}</span>}
+                    </button>
+                    {ex.name !== 'Día de descanso' && <button type="button" className="tap shrink-0 text-xs min-h-11 font-bold px-1 text-amber-200/90"
+                        aria-label={`${paused ? 'Quitar pausa' : 'Pausar'} · ${ex.name}`} aria-pressed={paused}
+                        onClick={onPause}>{paused ? 'Quitar pausa' : 'Me molesta · Pausar'}</button>}
+                </div>}
             </div>);
         };
 
@@ -672,6 +536,20 @@
             const [history, setHistory] = useState(loadHistory);
             const [weightLog, setWeightLog] = useState(loadWeight);
             const [templates, setTemplates] = useState(loadTemplates);
+            const [paused, setPaused] = useState(loadPaused);
+            const isPaused = name => paused.some(n => keyName(n) === keyName(name));
+            const storePaused = names => {
+                try {
+                    localStorage.setItem(PAUSE_KEY, JSON.stringify(names));
+                    setPaused(names);
+                    return true;
+                } catch { ping('No se pudo guardar la lista de pausas'); return false; }
+            };
+            const togglePause = name => {
+                const off = isPaused(name);
+                const list = off ? paused.filter(n => keyName(n) !== keyName(name)) : [...paused, name];
+                if (storePaused(list)) ping(off ? 'Pausa quitada para nuevas sesiones' : 'En pausa para las próximas sesiones');
+            };
             const [editDay, setEditDay] = useState('back');
             const [editList, setEditList] = useState(null);
             const [restAt, setRestAt] = useState(null);
@@ -687,7 +565,7 @@
             const [newEx, setNewEx] = useState({ name: '', kind: 'weighted' });
             const [cardioOpen, setCardioOpen] = useState(false);
             const [painOpen, setPainOpen] = useState(false);
-            const [charts, setCharts] = useState(() => { try { return (JSON.parse(localStorage.getItem('mp2_charts')) || ['pain_knee', 'latpull', 'weight']).map(k => METRIC_ALIAS[k] || k); } catch { return ['pain_knee', 'latpull', 'weight']; } });
+            const [charts, setCharts] = useState(() => { try { return (JSON.parse(localStorage.getItem('mp2_charts')) || ['pain_wrist', 'pain_knee', 'weight']).map(k => METRIC_ALIAS[k] || k); } catch { return ['pain_wrist', 'pain_knee', 'weight']; } });
             const [range, setRange] = useState(90);
             const [wForm, setWForm] = useState(() => { try { const f = JSON.parse(localStorage.getItem('mp2_wform')); if (f && f.date === todayStr()) return f; } catch (e) {} return { date: todayStr(), w: '', fat: '' }; });
             const [diaryView, setDiaryView] = useState('week');
@@ -704,7 +582,7 @@
             useEffect(() => localStorage.setItem('mp2_charts', JSON.stringify(charts)), [charts]);
             useEffect(() => localStorage.setItem('mp2_templates', JSON.stringify(templates)), [templates]);
             useEffect(() => { try { localStorage.setItem('mp2_wform', JSON.stringify(wForm)); } catch (e) {} }, [wForm]);
-            const baseFor = (t, plans = templates) => Array.isArray(plans[t]) ? adaptPlan(plans[t]) : TEMPLATES[t] || [];
+            const baseFor = (t, plans = templates) => Array.isArray(plans[planKey(t)]) ? plans[planKey(t)] : TEMPLATES[t] || [];
             // ---- Editor de plantillas ----
             const startEdit = (t) => { setEditDay(t); setEditList(JSON.parse(JSON.stringify(baseFor(t)))); };
             const editUpd = (k, fn) => setEditList(l => l.map((e, i) => i === k ? fn({ ...e }) : e));
@@ -712,8 +590,14 @@
             const editDel = (k) => setEditList(l => l.filter((_, i) => i !== k));
             const editAdd = () => setEditList(l => [...l, { name: 'Nuevo ejercicio', kind: 'weighted', block: 'main', rest: 90, ...shapeFor('weighted') }]);
             const editKind = (k, kind) => editUpd(k, e => { const { sets, done, cardio, ...meta } = e; return { ...meta, kind, ...shapeFor(kind) }; });
-            const saveEdit = () => { const clean = (editList || []).filter(e => (e.name || '').trim()); const bad = clean.filter(e => blacklisted(e.name)); if (bad.length && !confirm(`En lista negra: ${bad.map(e => `${e.name} (${blacklisted(e.name)})`).join(', ')}. ¿Guardar igualmente?`)) return; setTemplates(t => ({ ...t, [editDay]: clean })); setEditList(null); ping(`Plantilla "${DAYS[editDay].label}" guardada`); };
-            const resetTemplates = () => { const a = prompt('Esto borra TODAS tus plantillas personalizadas y vuelve a la base original. Escribe RESET para confirmar:'); if (a === 'RESET') { setTemplates({}); localStorage.removeItem('mp2_templates'); setEditList(null); ping('Plantillas restablecidas a base'); } };
+            const saveEdit = () => { const clean = (editList || []).filter(e => (e.name || '').trim()); const bad = clean.filter(e => blacklisted(e.name)); if (bad.length && !confirm(`Fuera del plan de descarga: ${bad.map(e => `${e.name} (${blacklisted(e.name)})`).join(', ')}. ¿Guardar igualmente?`)) return; setTemplates(t => ({ ...t, [planKey(editDay)]: clean })); setEditList(null); ping(`Plantilla "${DAYS[editDay].label}" guardada`); };
+            const resetTemplates = () => {
+                const a = prompt('Restablecer solo las plantillas de descarga. Escribe RESET para confirmar.');
+                if (a !== 'RESET') return;
+                setTemplates(t => Object.fromEntries(Object.entries(t).filter(([k]) => !k.startsWith('descarga.'))));
+                setEditList(null);
+                ping('Plantillas de descarga restablecidas');
+            };
             const ping = (m) => { setToast(m); setTimeout(() => setToast(''), 2400); };
 
             const activeDates = useMemo(() => new Set([...history.map(h => h.date), ...weightLog.map(w => w.date)]), [history, weightLog]);
@@ -732,7 +616,7 @@
                     const tdy = todayStr();
                     if (t >= 19 * 60 + 30 && !activeDates.has(tdy) && localStorage.getItem('mp2_notified') !== tdy) {
                         localStorage.setItem('mp2_notified', tdy);
-                        try { new Notification('Moldovan Power', { body: `No has entrenado hoy 💪 Entrena o perderás tu racha de ${streak} días.` }); } catch (e) {}
+                        try { new Notification('Moldovan Power', { body: `¿Cómo te encuentras hoy? Puedes registrar molestias, fisioterapia o descanso.` }); } catch (e) {}
                     }
                 };
                 const id = setInterval(check, 60000); check();
@@ -740,64 +624,58 @@
                 return () => { clearInterval(id); document.removeEventListener('visibilitychange', check); };
             }, [activeDates, streak]);
 
-            const nextAfter = (t) => { const i = ORDER.indexOf(t); return i < 0 ? ORDER[0] : ORDER[(i + 1) % ORDER.length]; };
-            const suggestType = useMemo(() => history.length ? nextAfter(history[0].dayType) : ORDER[0], [history]);
+            const nextAfter = (t) => { const i = ORDER.indexOf(t === 'chest' ? 'recovery' : t); return i < 0 ? ORDER[0] : ORDER[(i + 1) % ORDER.length]; };
+            const suggestType = nextAfter(history.find(h => h.date <= todayStr())?.dayType);
             const dayType = session.dayType || suggestType;
-            const theme = DAYS[dayType] || DAYS.rest;
+            const theme = session.dayType ? dayInfo(session) : DAYS[dayType];
+            const priorPlan = !!session.date && session.plan !== 'descarga';
+            const chestPain = session.painSet && (session.pain.sternum > 0 || session.pain.side > 0);
+            const stopToday = chestPain && date === todayStr();
 
             const previousWorkout = history.find(h => h.date < date && h.exercises.some(recorded));
             const previousType = history.find(h => h.date < date && h.dayType === dayType && h.exercises.some(recorded));
             const reference = previousType || previousWorkout;
 
             // Abre un día: borrador (lo último que escribiste) > sesión guardada > plantilla del día que toca.
-            const loadDay = (d, hist, plans = templates) => {
+            const loadDay = (d, hist, plans = templates, omissions = paused) => {
                 const draft = loadDrafts()[d];
                 const saved = hist.find(h => h.date === d);
-                if (draft?.dayType && Array.isArray(draft.exercises) && (draft.edited || hasContent(draft) || !saved)) return { date: d, dayType: draft.dayType, pain: normPain(draft.pain), painSet: !!draft.painSet, notes: draft.notes || '', exercises: draft.exercises };
-                if (saved) return { date: d, dayType: saved.dayType, pain: normPain(saved.pain), painSet: saved.painSet ?? true, notes: saved.notes, exercises: JSON.parse(JSON.stringify(saved.exercises)) };
+                if (draft?.dayType && Array.isArray(draft.exercises) && (draft.edited || hasContent(draft) || !saved)) return { date: d, plan: draft.plan, dayType: draft.dayType, pain: normPain(draft.pain), painSet: !!draft.painSet, notes: draft.notes || '', exercises: draft.exercises };
+                if (saved) return { date: d, plan: saved.plan, dayType: saved.dayType, pain: normPain(saved.pain), painSet: saved.painSet ?? true, notes: saved.notes, exercises: JSON.parse(JSON.stringify(saved.exercises)) };
                 const last = hist.find(x => x.date < d);
                 const sg = last ? nextAfter(last.dayType) : ORDER[0];
-                return { date: d, dayType: sg, pain: emptyPain(), painSet: false, notes: '', exercises: seed(baseFor(sg, plans), hist, d) };
+                return { date: d, plan: 'descarga', dayType: sg, pain: emptyPain(), painSet: false, notes: '', exercises: seed(baseFor(sg, plans), omissions) };
             };
             const changeDay = (t) => {
                 if (t === dayType) return;
                 if ((history.some(h => h.date === date) || hasContent(session)) &&
                     !confirm('Ya hay una sesión en esta fecha. Cambiar de rutina sustituirá los ejercicios y las series del día. ¿Continuar?')) return;
-                setSession(s => ({ ...s, dayType: t, exercises: seed(baseFor(t), history, date) }));
+                setSession(s => ({ ...s, plan: 'descarga', dayType: t, exercises: seed(baseFor(t), paused) }));
                 setRestAt(null);
             };
             const daysSinceBackup = lastBackup ? Math.floor((Date.now() - new Date(lastBackup).getTime()) / 86400000) : Infinity;
             const needBackup = daysSinceBackup >= 14;
 
             /* ---- Semáforo: estado de cada ejercicio según el dolor de hoy ---- */
-            const zoneMax = (ex, pain) => (ex.zones || []).reduce((m, z) => Math.max(m, Number((pain || {})[z]) || 0), 0);
-            const worstZone = (ex, pain) => (ex.zones || []).reduce((b, z) => ((Number((pain || {})[z]) || 0) > (Number((pain || {})[b]) || 0) ? z : b), (ex.zones || [])[0]);
-            const exStatus = (ex) => {
-                if (!session.painSet || !(ex.zones || []).length) return null;
-                const m = zoneMax(ex, session.pain);
-                if (ex.optional && m > 0) return { lvl: 'red', txt: 'Hay molestias en la zona. Omite esta alternativa.' };
-                if (m < 3) return null;
-                const z = ZONE[worstZone(ex, session.pain)]?.short || '';
-                if (m >= 5) return { lvl: 'red', txt: `${z} ${m}/10 → hoy sáltalo.` };
-                return { lvl: 'amber', txt: `${z} ${m}/10 → ${ex.alt || 'baja un 20-30% la carga y recorta el recorrido.'}` };
+            const exStatus = ex => {
+                if (isPaused(ex.name)) return 'En pausa. Se conservan tus registros.';
+                if (ex.name === 'Día de descanso' || date < todayStr()) return null;
+                if (chestPain) return 'Dolor torácico registrado. Suspende el ejercicio.';
+                const why = blacklisted(ex.name);
+                if (why) return 'Fuera del plan actual · ' + why + '.';
+                if (!session.painSet) return null;
+                const zones = [...(ex.zones || [])];
+                if (ex.kind === 'cardio') zones.push('knee', 'groin', ...(ex.cardio?.method === 'bike' ? ['wrist'] : []));
+                if (ex.kind === 'weighted' && !ex.zones?.length) zones.push('wrist', 'elbow');
+                const affected = [...new Set(zones)].filter(k => session.pain[k] > 0);
+                if (!affected.length) return null;
+                return affected.map(k => ZONE[k]?.short || k).join(' · ') + ' con molestias. Hoy omite este ejercicio.';
             };
-            /* ---- Doble progresión conservadora: subir solo con el tope de reps en todas las series y 0/10 ---- */
-            const progress = (ex, prior) => {
-                if (ex.kind !== 'weighted' || !Array.isArray(ex.range) || !prior || ex.optional || swaps.has(ex.name)) return null;
-                const { day: h, ex: prev } = prior;
-                if (!session.painSet || !h.painSet || zoneMax(ex, h.pain) || zoneMax(ex, session.pain)
-                    || (ex.zones || []).some(z => h.pain[z] == null || session.pain[z] == null)) return null;
-                const work = workSets(prev);
-                if (work.length < Math.max(ex.sets.filter(s => !isWarmSet(s)).length, prev.sets.filter(s => !isWarmSet(s)).length)
-                    || work.some(s => !(Number(s.w) > 0))) return null;
-                const hi = ex.range[1];
-                const hit = work.every(s => (parseInt(s.r) || 0) >= hi);
-                if (!hit) return { up: false, txt: `Mantén el peso hasta hacer ${hi} reps en todas las series.` };
-                const w = Math.max(...work.map(s => parseFloat(s.w) || 0));
-                const n = (v) => String(v).replace('.', ',');
-                return { up: true, txt: `Solo si sigues sin dolor y tu plan lo permite, valora subir de ${w ? `${n(w)} → ${n(Math.round((w + (ex.inc || 2.5)) * 2) / 2)} kg` : `+${n(ex.inc || 2.5)} kg`} (confirma también las 24-48 h posteriores).` };
+            const okName = name => {
+                if (isPaused(name)) { ping('En pausa. Puedes revisarlo en Ajustes.'); return false; }
+                const why = blacklisted(name);
+                return !why || confirm(`«${name}» está fuera del plan actual (${why}). ¿Añadirlo solo para registrarlo?`);
             };
-            const okName = (name) => { const why = blacklisted(name); return !why || confirm(`"${name}" está en tu lista negra (${why}). ¿Añadirlo igualmente?`); };
 
             // Escribir al editar, nunca por abrir o consultar el diario. Guardado síncrono antes de cambiar de fecha.
             const histRef = useRef(history);
@@ -812,7 +690,7 @@
             const withSession = (hist, s) => {
                 const prev = hist.find(x => x.date === s.date);
                 const entry = { ...prev, id: prev?.id || Date.now(), date: s.date, dayType: s.dayType, bw: prev?.bw ?? profile.bw,
-                    pain: s.pain, painSet: s.painSet, notes: s.notes, exercises: s.exercises };
+                    ...(s.plan ? { plan: s.plan } : {}), pain: s.pain, painSet: s.painSet, notes: s.notes, exercises: s.exercises };
                 return [entry, ...hist.filter(x => x.date !== s.date)].sort((a, b) => b.date.localeCompare(a.date));
             };
             const storedHist = useRef(localStorage.getItem('mp2_hist'));
@@ -853,11 +731,16 @@
                 const b = { name: newEx.name.trim(), kind: newEx.kind, block: newEx.kind === 'cardio' ? 'cardio' : 'main', rest: newEx.kind === 'cardio' || newEx.kind === 'checklist' ? undefined : 90 };
                 if (newEx.kind === 'checklist') b.done = false;
                 else if (newEx.kind === 'timer') b.sets = [{ sec: 60, done: false }];
-                else if (newEx.kind === 'cardio') b.cardio = { method: 'treadmill', km: '', time: '', ppm: '', rounds: '' };
+                else if (newEx.kind === 'cardio') b.cardio = { method: 'walk', km: '', time: '', ppm: '', rounds: '' };
                 else b.sets = [{ w: '', r: '' }];
                 pushEx(b); setNewEx({ name: '', kind: 'weighted' }); setAdding(false);
             };
-            const addCardio = (m) => { pushEx({ name: 'Cardio', kind: 'cardio', block: 'cardio', target: '140-150 ppm', cue: CARDIO_CUE, cardio: { method: m, km: '', time: '', ppm: '', rounds: '' } }); setCardioOpen(false); };
+            const addCardio = m => {
+                const ex = cardio(m);
+                if (!okName(ex.name)) return;
+                pushEx(ex);
+                setCardioOpen(false);
+            };
 
             const saveWeight = () => {
                 if (!wForm.w) { ping('Pon al menos el peso'); return; }
@@ -883,7 +766,7 @@
             };
             const exportBackup = () => {
                 const a = document.createElement('a');
-                const data = { profile, history: snapshot(), weightLog, templates, drafts: loadDrafts(), version: 'MP3' };
+                const data = { profile, history: snapshot(), weightLog, templates, paused, drafts: loadDrafts(), version: 'MP3' };
                 a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
                 a.download = `${todayStr()}_MDPower.json`; a.click();
                 setTimeout(() => URL.revokeObjectURL(a.href), 30000);
@@ -921,7 +804,8 @@
                             if (!occupied.has(k) && draft?.date === k && Array.isArray(draft.exercises) && draft.edited) drafts[k] = draft;
                         }
                         const plans = { ...d.templates, ...templates };
-                        if (!confirm(`Añadir ${added.length} sesiones y ${extra.length} pesos. En fechas repetidas se conserva lo que hay en el móvil, incluidos tus borradores. ¿Continuar?`)) return;
+                        const mergedPauses = cleanPaused([...cleanPaused(d.paused), ...paused]);
+                        if (!confirm(`Añadir ${added.length} sesiones y ${extra.length} pesos. Se conservan los días existentes y se combinan las pausas de ejercicios. ¿Continuar?`)) return;
                         const byDate = (a, b) => b.date.localeCompare(a.date);
                         const hist = [...local, ...added].sort(byDate);
                         if (!persist(hist)) return;
@@ -929,7 +813,9 @@
                         if (!local.length && !weightLog.length && !hasContent(session) && d.profile) setProfile(profileFrom(d.profile));
                         setTemplates(plans);
                         setWeightLog([...weightLog, ...extra].sort(byDate));
-                        openSession(loadDay(date, hist, plans));
+                        const updated = storePaused(mergedPauses);
+                        openSession(loadDay(date, hist, plans, updated ? mergedPauses : paused));
+                        if (!updated) return;
                         ping('Copia combinada con los datos del móvil');
                     } catch { ping('Error al leer o guardar la copia'); }
                 };
@@ -949,9 +835,9 @@
                 <tr style="background:#10B981;color:#fff;text-align:left;"><th style="padding:8px 10px;">Fecha</th><th style="padding:8px 10px;">Día</th><th style="padding:8px 10px;">P.Corp</th><th style="padding:8px 10px;">Ejercicio</th><th style="padding:8px 10px;">Serie</th><th style="padding:8px 10px;">Kg</th><th style="padding:8px 10px;">Dato</th>${ZONES.map(z => `<th style="padding:8px 10px;">${z.short}</th>`).join('')}<th style="padding:8px 10px;">Notas</th><th style="padding:8px 10px;">Nota del ejercicio</th></tr>`;
                 let alt = false;
                 data.forEach(h => {
-                    const dd = DAYS[h.dayType] || DAYS.rest; const bg = (alt = !alt) ? '#121826' : '#0F1521';
+                    const dd = dayInfo(h); const bg = (alt = !alt) ? '#121826' : '#0F1521';
                     const base = `<td style="padding:7px 10px;color:#94A3B8;">${h.date}</td><td style="padding:7px 10px;color:${dd.accent};font-weight:700;">${dd.label}</td><td style="padding:7px 10px;">${h.bw}</td>`;
-                    const tail = `${ZONES.map(z => `<td style="padding:7px 10px;">${h.pain[z.k] ?? 0}</td>`).join('')}<td style="padding:7px 10px;color:#64748B;">${noteCell(h.notes)}</td>`;
+                    const tail = `${ZONES.map(z => `<td style="padding:7px 10px;">${h.painSet ? h.pain[z.k] ?? '' : ''}</td>`).join('')}<td style="padding:7px 10px;color:#64748B;">${noteCell(h.notes)}</td>`;
                     const addRow = (mid, note = '') => { html += `<tr style="background:${bg};">${base}${mid}${tail}<td style="padding:7px 10px;">${noteCell(note)}</td></tr>`; };
                     if (!h.exercises || !h.exercises.length) { addRow(`<td colspan="4" style="padding:7px 10px;color:#475569;">—</td>`); return; }
                     h.exercises.forEach(e => {
@@ -998,13 +884,13 @@
             /* ---------- HEADER ---------- */
             const Header = (
                 <div className="px-5 pt-[max(16px,var(--safe-t))] pb-3 flex items-center justify-between sticky top-0 z-20 bg-[#0B0F19]/85 backdrop-blur-xl">
-                    <div><h1 className="font-black text-xl tracking-tight leading-none">MOLDOVAN<span style={{ color: theme.accent }}>·POWER</span></h1><p className="text-[11px] text-slate-500 font-medium mt-1">Postura · Rehab · Gym · v3.2</p></div>
+                    <div><h1 className="font-black text-xl tracking-tight leading-none">MOLDOVAN<span style={{ color: theme.accent }}>·POWER</span></h1><p className="text-[11px] text-slate-500 font-medium mt-1">Descarga · v3.3</p></div>
                     <div className="flex items-center gap-3">
                         <div className="flex items-center gap-1 px-2.5 py-1.5 rounded-full" style={{ background: streak > 0 ? '#F59E0B22' : '#1E293B' }}>
                             <span style={{ color: streak > 0 ? '#F59E0B' : '#475569' }}><Ic d={I.flame} s={16} /></span>
                             <span className="font-black text-sm" style={{ color: streak > 0 ? '#F59E0B' : '#475569' }}>{streak}</span>
                         </div>
-                        <div className="text-right"><div className="text-[10px] uppercase tracking-widest font-bold text-slate-500">Siguiente</div><div className="text-sm font-bold" style={{ color: DAYS[suggestType].accent }}>{DAYS[suggestType].short}</div></div>
+                        <div className="text-right"><div className="text-[10px] uppercase tracking-widest font-bold text-slate-500">{stopToday ? 'Hoy' : 'Siguiente'}</div><div className="text-sm font-bold" style={{ color: stopToday ? '#FDA4AF' : DAYS[suggestType].accent }}>{stopToday ? 'Pausa' : DAYS[suggestType].short}</div></div>
                     </div>
                 </div>
             );
@@ -1021,32 +907,31 @@
                             {ex.sets.length > 1 && <button onClick={() => updEx(i, x => { x.sets.splice(j, 1); return x; })} className="w-7 flex items-center justify-center text-slate-700 tap"><Ic d={I.trash} s={15} /></button>}
                         </div>
                     ))}
-                    <button onClick={() => updEx(i, x => { x.sets.push({ w: x.sets.at(-1)?.w || '', r: '' }); return x; })} className="w-full py-2.5 border border-dashed border-white/10 rounded-xl text-xs font-bold text-slate-500 flex items-center justify-center gap-1 tap"><Ic d={I.plus} s={14} /> Añadir serie</button>
+                    <button onClick={() => updEx(i, x => { x.sets.push({ w: '', r: '' }); return x; })} className="w-full py-2.5 border border-dashed border-white/10 rounded-xl text-xs font-bold text-slate-500 flex items-center justify-center gap-1 tap"><Ic d={I.plus} s={14} /> Añadir serie</button>
                     {ex.sets.length > 1 && total > 0 && <div className="text-right text-[11px] font-bold text-slate-500 pt-0.5">Series efectivas · <span style={{ color: theme.accent }}>{total} reps</span></div>}
                 </>);
             };
 
-            const LV = { red: { c: '#F43F5E', bg: '#F43F5E14', b: '#F43F5E44' }, amber: { c: '#F59E0B', bg: '#F59E0B14', b: '#F59E0B44' } };
             const ExerciseCard = (ex, i) => {
                 const last = previous(history, date, ex);
                 const lastNote = previous(history, date, ex, hasNote);
                 const variant = !last && relatedVariants[ex.name];
                 const related = variant ? previous(history, date, { name: variant, kind: 'weighted' }) : null;
                 const st = exStatus(ex);
-                const pr = progress(ex, last);
+                const showPlan = !st && !priorPlan && date >= todayStr();
                 const restSec = ex.rest || (dayType === 'light' && ex.kind !== 'cardio' ? 90 : 0);
                 const ac = theme.accent;
                 return (<Card key={i} className="overflow-hidden fade-in" >
-                    <div className="px-4 py-3 flex items-start justify-between border-b border-white/[0.06]" style={{ background: (st?.lvl === 'red' ? '#F43F5E' : ac) + '12' }}>
+                    <div className="px-4 py-3 flex items-start justify-between border-b border-white/[0.06]" style={{ background: (st ? '#F43F5E' : ac) + '12' }}>
                         <div className="min-w-0 flex-1">
-                            <div className="font-bold text-sm leading-snug" style={{ color: st?.lvl === 'red' ? '#FDA4AF' : ac }}>{ex.name}</div>
-                            {ex.target && <div className="text-[11px] font-bold text-slate-300 mt-0.5">{ex.target}</div>}
+                            <div className="font-bold text-sm leading-snug" style={{ color: st ? '#FDA4AF' : ac }}>{ex.name}</div>
+                            {showPlan && ex.target && <div className="text-[11px] font-bold text-slate-300 mt-0.5">{ex.target}</div>}
 
                         </div>
                         <div className="flex items-center gap-2.5 shrink-0 ml-2 pt-0.5">
-                            {restSec > 0 && <button onClick={() => { setRestAt(i); setRestNonce(n => n + 1); }} className="tap flex items-center gap-1 text-[11px] font-black px-2 py-1 rounded-lg" style={{ color: ac, background: ac + '1F' }} aria-label={`Descanso ${restSec} segundos`}><Ic d={I.clock} s={15} /> {fmt(restSec)}</button>}
-                            {ex.video && <a href={ex.video} target="_blank" rel="noreferrer" className="tap flex items-center gap-1 text-[11px] font-black px-2 py-1 rounded-lg text-slate-200 bg-white/[0.06]" aria-label="Ver vídeo"><Ic d={I.play} s={15} /> Vídeo</a>}
-                            <button onClick={() => delExAt(i)} className="text-slate-600 tap" aria-label="Quitar ejercicio"><Ic d={I.trash} s={16} /></button>
+                            {showPlan && restSec > 0 && <button onClick={() => { setRestAt(i); setRestNonce(n => n + 1); }} className="tap flex items-center gap-1 text-[11px] font-black px-2 py-1 rounded-lg" style={{ color: ac, background: ac + '1F' }} aria-label={`Descanso ${restSec} segundos`}><Ic d={I.clock} s={15} /> {fmt(restSec)}</button>}
+                            {showPlan && ex.video && <a href={ex.video} target="_blank" rel="noreferrer" className="tap flex items-center gap-1 text-[11px] font-black px-2 py-1 rounded-lg text-slate-200 bg-white/[0.06]" aria-label="Ver vídeo"><Ic d={I.play} s={15} /> Vídeo</a>}
+                            <button onClick={() => { if ((!recorded(ex) && !hasNote(ex)) || confirm('¿Quitar este ejercicio y sus datos del día? Para conservarlos, usa Pausar.')) delExAt(i); }} className="text-slate-600 tap" aria-label="Quitar ejercicio"><Ic d={I.trash} s={16} /></button>
                         </div>
                     </div>
                     <div className="px-4 pt-3 space-y-2">
@@ -1060,30 +945,30 @@
                         {lastNote && <div className="text-xs leading-relaxed text-amber-200/90 whitespace-pre-wrap break-words">
                             <span className="font-bold">Última nota · {shortDate(lastNote.day.date)}</span><br />{lastNote.ex.userNote}
                         </div>}
-                        {ex.guide && <a className="block text-xs underline text-slate-300" href={ex.guide} target="_blank" rel="noreferrer">Ver guía del ejercicio (NHS)</a>}
-                        {ex.cue && <p className="text-[11.5px] leading-relaxed text-slate-300 rounded-xl p-2.5 border-l-2" style={{ background: ac + '0D', borderColor: ac }}>{ex.cue}</p>}
-                        {ex.cond && <p className="text-[11px] leading-relaxed text-amber-200/90 bg-amber-500/[0.07] rounded-xl p-2.5">{ex.cond}</p>}
-                        {st && <p className="text-[11px] font-bold leading-relaxed rounded-xl p-2.5 border" style={{ color: LV[st.lvl].c, background: LV[st.lvl].bg, borderColor: LV[st.lvl].b }}>{st.lvl === 'red' ? 'Semáforo rojo · ' : 'Modo protección · '}{st.txt}</p>}
-                        {pr && <p className="text-[11px] font-bold leading-relaxed rounded-xl p-2.5" style={pr.up ? { color: '#6EE7B7', background: '#10B98118' } : { color: '#94A3B8', background: '#ffffff08' }}>{pr.up ? '▲ ' : '= '}{pr.txt}</p>}
-                        {ex.note && <p className="text-[11px] leading-relaxed text-slate-400 bg-white/[0.03] rounded-xl p-2.5">{ex.note}</p>}
+                        {showPlan && ex.guide && <a className="block text-xs underline text-slate-300" href={ex.guide} target="_blank" rel="noreferrer">Ver guía del ejercicio (NHS)</a>}
+                        {showPlan && ex.cue && <p className="text-[11.5px] leading-relaxed text-slate-300 rounded-xl p-2.5 border-l-2" style={{ background: ac + '0D', borderColor: ac }}>{ex.cue}</p>}
+                        {showPlan && ex.cond && <p className="text-[11px] leading-relaxed text-amber-200/90 bg-amber-500/[0.07] rounded-xl p-2.5">{ex.cond}</p>}
+                        {st && <p className="text-xs font-bold leading-relaxed rounded-xl p-2.5 border border-rose-400/20 bg-rose-400/10 text-rose-200">{st}</p>}
+                        {showPlan && ex.note && <p className="text-[11px] leading-relaxed text-slate-400 bg-white/[0.03] rounded-xl p-2.5">{ex.note}</p>}
                     </div>
                     {ex.kind === 'cardio' ? <CardioBlock ex={ex} accent={ac} onChange={u => updEx(i, () => u)} /> : (
                         <div className="p-4 space-y-3">
                             {ex.kind === 'checklist' && <button onClick={() => updEx(i, e => ({ ...e, done: !e.done }))} className="w-full py-4 rounded-2xl font-bold text-sm flex items-center justify-center gap-2 tap border" style={ex.done ? { background: ac, borderColor: ac, color: '#fff' } : { borderColor: '#ffffff18', color: '#94a3b8' }}><Ic d={I.check} s={18} /> {ex.done ? 'Completado' : 'Marcar como hecho'}</button>}
                             {ex.kind === 'timer' && (<>
-                                {ex.sets.map((st2, j) => <TimerSet key={j} st={st2} halfBeep={ex.halfBeep} accent={ac} canDel={ex.sets.length > 1} onDel={() => updEx(i, x => { x.sets.splice(j, 1); return x; })} onChange={u => updEx(i, x => { x.sets[j] = u; return x; })} />)}
+                                {ex.sets.map((st2, j) => <TimerSet key={`${session.date}-${dayType}-${ex.name}-${j}`} enabled={showPlan} st={st2} halfBeep={ex.halfBeep} accent={ac} canDel={ex.sets.length > 1} onDel={() => updEx(i, x => { x.sets.splice(j, 1); return x; })} onChange={u => updEx(i, x => { x.sets[j] = u; return x; })} />)}
                                 <button onClick={() => updEx(i, x => { x.sets.push({ sec: x.sets.at(-1)?.sec || 60, done: false }); return x; })} className="w-full py-2.5 border border-dashed border-white/10 rounded-xl text-xs font-bold text-slate-500 flex items-center justify-center gap-1 tap"><Ic d={I.plus} s={14} /> Añadir serie</button>
                             </>)}
                             {(ex.kind === 'weighted' || ex.kind === 'reps') && SetRows(ex, i)}
                         </div>
                     )}
                     <ExerciseNote key={`${session.date}-${dayType}-${ex.name}-${i}`} ex={ex} accent={ac}
+                        paused={isPaused(ex.name)} onPause={() => togglePause(ex.name)}
                         onChange={text => updEx(i, x => {
                             if (text) x.userNote = text;
                             else delete x.userNote;
                             return x;
                         })} />
-                    {restSec > 0 && restAt === i && <div className="px-4 pb-4"><RestTimer key={restNonce} accent={ac} seconds={restSec} onClose={() => setRestAt(null)} /></div>}
+                    {showPlan && restSec > 0 && restAt === i && <div className="px-4 pb-4"><RestTimer key={restNonce} accent={ac} seconds={restSec} onClose={() => setRestAt(null)} /></div>}
                 </Card>);
             };
 
@@ -1127,15 +1012,21 @@
                                 )}
                                 <Card className="p-2 flex items-center gap-2">
                                     <input type="date" value={date} onChange={e => e.target.value && setDate(e.target.value)} className="bg-transparent flex-1 min-w-0 font-bold px-2 outline-none" />
-                                    <select value={dayType} onChange={e => changeDay(e.target.value)} className="bg-transparent font-black text-[13px] text-right outline-none px-2 max-w-[58%]" style={{ color: theme.accent }}>{(ORDER.includes(dayType) ? ORDER : [...ORDER, dayType]).map(k => <option key={k} value={k}>{(DAYS[k] || DAYS.rest).label}</option>)}</select>
+                                    <select value={dayType} onChange={e => changeDay(e.target.value)} className="bg-transparent font-black text-[13px] text-right outline-none px-2 max-w-[58%]" style={{ color: theme.accent }}>{(ORDER.includes(dayType) ? ORDER : [...ORDER, dayType]).map(k => <option key={k} value={k}>{k === dayType ? theme.label : (DAYS[k] || DAYS.rest).label}</option>)}</select>
                                 </Card>
-                                <div className="flex items-center gap-2 px-1"><div className="h-2 w-2 rounded-full shrink-0" style={{ background: theme.accent }} /><span className="text-xs font-semibold text-slate-400">{theme.sub}</span></div>
+                                <div className="flex items-center gap-2 px-1"><div className="h-2 w-2 rounded-full shrink-0" style={{ background: theme.accent }} /><span className="text-xs font-semibold text-slate-400">{priorPlan ? 'Plan anterior · solo registro. La descarga se aplica a días nuevos.' : theme.sub}</span></div>
+
+                                {date >= todayStr() && <div role={chestPain ? 'alert' : 'note'} className={`px-4 py-3 rounded-2xl text-xs leading-relaxed border ${chestPain ? 'text-rose-100 border-rose-400/40 bg-rose-500/10' : 'text-amber-100 border-amber-400/20 bg-amber-400/[0.06]'}`}>
+                                    {chestPain ? <><b>{EMERGENCY}</b> Puedes guardar lo que ya hiciste.</>
+                                        : <>Antes de retomar el esfuerzo, revisa el dolor de pecho con tu médico. <b>Solo actividad autorizada y sin dolor.</b></>}
+                                    <button onClick={() => setTab('guide')} className="ml-1 underline font-bold">Ver guía</button>
+                                </div>}
 
                                 {(() => {
                                     const vals = ZONES.map(z => session.pain[z.k] || 0); const mx = Math.max(...vals);
-                                    const lvl = !session.painSet ? null : mx >= 5 ? 'red' : mx >= 3 ? 'amber' : 'green';
+                                    const lvl = !session.painSet ? null : chestPain || mx >= 5 ? 'red' : mx > 0 ? 'amber' : 'green';
                                     const col = { red: '#F43F5E', amber: '#F59E0B', green: '#10B981' }[lvl] || '#64748B';
-                                    const affected = session.painSet ? session.exercises.filter(e => exStatus(e)).length : 0;
+                                    const affected = session.painSet && date >= todayStr() ? session.exercises.filter(e => exStatus(e)).length : 0;
                                     const open = painOpen || !session.painSet;
                                     const setZ = (k, v) => { setPainOpen(true); setSession(s => ({ ...s, painSet: true, pain: { ...s.pain, [k]: v } })); };
                                     return (<Card className="overflow-hidden">
@@ -1143,19 +1034,22 @@
                                             <div className="flex items-center gap-2.5 min-w-0">
                                                 <span className="w-3 h-3 rounded-full shrink-0" style={{ background: col, boxShadow: `0 0 10px ${col}` }} />
                                                 <div className="text-left min-w-0">
-                                                    <div className="text-[10px] font-black uppercase tracking-widest text-slate-400">Semáforo de hoy</div>
-                                                    <div className="text-xs font-bold truncate" style={{ color: lvl ? col : '#94A3B8' }}>{!lvl ? 'Antes de entrenar: ¿cómo están tus zonas?' : lvl === 'green' ? 'Si un ejercicio duele, omítelo' : `${ZONES.filter(z => (session.pain[z.k] || 0) >= 3).map(z => `${z.short} ${session.pain[z.k]}`).join(' · ')} · ${affected} ejercicio${affected === 1 ? '' : 's'} adaptado${affected === 1 ? '' : 's'}`}</div>
+                                                    <div className="text-[10px] font-black uppercase tracking-widest text-slate-400">{date === todayStr() ? 'Semáforo de hoy' : 'Molestias registradas'}</div>
+                                                    <div className="text-xs font-bold" style={{ color: lvl ? col : '#94A3B8' }}>
+                                                        {!lvl ? '¿Cómo están tus zonas?' : chestPain ? (date < todayStr() ? 'Pecho o costado · anotado ese día' : 'Pecho o costado · suspende el esfuerzo') : mx === 0 ? 'Sin dolor registrado' :
+                                                            ZONES.filter(z => session.pain[z.k] > 0).map(z => z.short + ' ' + session.pain[z.k]).join(' · ') + (affected ? ' · ' + affected + ' para omitir' : '')}
+                                                    </div>
                                                 </div>
                                             </div>
                                             <span className="text-slate-500 shrink-0" style={{ transform: open ? 'rotate(90deg)' : 'none', transition: '.2s' }}><Ic d={I.chev} s={18} /></span>
                                         </button>
                                         {open && <div className="p-4 space-y-4 fade-in">
-                                            {ZONES.map(z => <PainSlider key={z.k} label={z.label} value={session.pain[z.k] || 0} onChange={v => setZ(z.k, v)} />)}
+                                            {ZONES.map(z => <PainSlider key={z.k} thorax={z.k === 'sternum' || z.k === 'side'} label={z.label} value={session.pain[z.k] || 0} onChange={v => setZ(z.k, v)} />)}
                                             <div className="flex gap-2">
                                                 <button onClick={() => { setSession(s => ({ ...s, painSet: true, pain: emptyPain() })); setPainOpen(false); }} className="flex-1 py-2.5 rounded-xl text-xs font-black tap border border-emerald-500/30 text-emerald-300">Todo a 0</button>
                                                 <button onClick={() => { setSession(s => ({ ...s, painSet: true })); setPainOpen(false); }} className="flex-1 py-2.5 rounded-xl text-xs font-black tap text-white" style={{ background: theme.accent }}>Listo</button>
                                             </div>
-                                            <p className="text-[10px] text-slate-500 leading-relaxed">Si aparece dolor, para. El color solo resume lo que has anotado. Consulta con tu fisio antes de probar alternativas.</p>
+                                            <p className="text-[10px] text-slate-500 leading-relaxed">Si aparece dolor, para. El color resume el registro y no autoriza el ejercicio. Si te duele el pecho, siéntate y llama al 112.</p>
                                         </div>}
                                     </Card>);
                                 })()}
@@ -1181,16 +1075,12 @@
                                     const done = items.filter(([ex]) => ex.kind === 'checklist' ? ex.done : ex.kind === 'timer' ? (ex.sets || []).every(s => s.done) : ex.kind === 'cardio' ? !!(ex.cardio && (ex.cardio.time || ex.cardio.km)) : (ex.sets || []).some(s => s.r !== '' && !isWarmSet(s))).length;
                                     return (<div key={bk} className="space-y-3">
                                         <div className="flex items-baseline justify-between px-1 pt-2">
-                                            <h3 className="text-[11px] font-black uppercase tracking-[0.18em]" style={{ color: theme.accent }}>{BLOCKS[bk]}</h3>
-                                            <span className="text-[10px] font-bold text-slate-500 tabular-nums">{done}/{items.length}</span>
+                                            <h3 className="text-[11px] font-black uppercase tracking-[0.12em] pr-2" style={{ color: theme.accent }}>{BLOCKS[bk]}</h3>
+                                            {!chestPain && bk !== 'alt' && <span className="text-[10px] font-bold text-slate-500 tabular-nums">{done}/{items.length}</span>}
                                         </div>
                                         {items.map(([ex, i]) => ExerciseCard(ex, i))}
                                     </div>);
                                 })}
-
-                                {(SUGGEST[dayType] || []).length > 0 && (
-                                    <div className="flex flex-wrap gap-2">{SUGGEST[dayType].map(s => <button key={s.name} onClick={() => pushEx(s)} className="px-3 py-2 rounded-xl text-[11px] font-bold border border-white/10 text-slate-300 tap flex items-center gap-1"><Ic d={I.plus} s={13} /> {s.name}</button>)}</div>
-                                )}
 
                                 {adding ? (
                                     <Card className="p-4 space-y-3 fade-in">
@@ -1286,7 +1176,7 @@
                                     <div className="space-y-2">
                                         {weekDays.map(ds => {
                                             const h = history.find(x => x.date === ds); const w = weightLog.find(x => x.date === ds);
-                                            const dd = h ? (DAYS[h.dayType] || DAYS.rest) : null;
+                                            const dd = h ? dayInfo(h) : null;
                                             const wd = new Date(ds).toLocaleDateString('es', { weekday: 'short' });
                                             const isToday = ds === todayStr();
                                             return (<div key={ds} onClick={() => { setDate(ds); setTab('today'); }}
@@ -1313,7 +1203,7 @@
                                             {monthGrid.cells.map((ds, i) => {
                                                 if (!ds) return <div key={i} />;
                                                 const h = history.find(x => x.date === ds); const w = weightLog.find(x => x.date === ds);
-                                                const dd = h ? (DAYS[h.dayType] || DAYS.rest) : null; const isToday = ds === todayStr();
+                                                const dd = h ? dayInfo(h) : null; const isToday = ds === todayStr();
                                                 return (<div key={i} onClick={() => { setDate(ds); setTab('today'); }}
                                                     className="aspect-square rounded-lg flex items-center justify-center text-[11px] font-black tap"
                                                     style={h ? { background: dd.accent, color: '#fff' } : { background: w ? '#1E293B' : '#0F1521', color: '#475569', outline: isToday ? '1.5px solid #ffffff33' : 'none' }}>
@@ -1331,26 +1221,41 @@
                             <div className="space-y-4 pt-2">
                                 <h2 className="text-2xl font-black px-1">Guía</h2>
                                 <Card className="p-5 space-y-3">
-                                    <h3 className="text-[10px] font-black uppercase tracking-widest text-slate-500">Cómo progresar</h3>
-                                    <p className="text-[12px] text-slate-300 leading-relaxed">Doble progresión conservadora: solo subes peso cuando haces el tope de reps en <b>todas</b> las series, con el tempo y las pausas, y con <b>0/10</b> durante la sesión y a las 24-48 h en esternón, costado, hombro, ingle y rodilla. La app te lo indica en cada ejercicio.</p>
-                                    <p className="text-[12px] text-slate-300 leading-relaxed">Entreno submáximo: sin fallo y sin aguantar la respiración. 3-4 ejercicios principales por día; el resto es complemento.</p>
-                                </Card>
-                                <Card className="p-5 space-y-2.5">
-                                    <h3 className="text-[10px] font-black uppercase tracking-widest text-rose-400">Lista negra</h3>
-                                    {['Fondos en paralelas (con o sin lastre) y dominadas lastradas.', 'Pec deck y cualquier apertura con máquina o mancuernas.', 'Deltoides posterior en máquina aplastando el pecho contra el cojín.', 'Crunches en suelo, máquina o polea (tiran del esternón y las costillas 5ª-7ª).', 'Planchas boca abajo mientras moleste el costado o el serrato.', 'Sentadilla libre con barra y peso muerto convencional o rumano pesado.', 'Sprints o HIIT (más de 170 ppm) mientras haya inflamación en el esternón o entre las costillas.'].map((t, k) => <div key={k} className="flex gap-2.5 text-[12px] text-slate-300 leading-snug"><span className="text-rose-400 font-black shrink-0">✕</span>{t}</div>)}
-                                    <p className="text-[10px] text-slate-500 pt-1">Si añades un ejercicio que suena a alguno de estos, la app te avisa antes.</p>
+                                    <h3 className="text-sm font-bold text-amber-300">Descarga temporal</h3>
+                                    <p className="text-xs leading-relaxed text-slate-200">Antes de retomar el esfuerzo, revisa el dolor de pecho con tu médico. Usa solo las opciones autorizadas por tu equipo sanitario, sin dolor y lejos del fallo. Puedes registrar un descanso en cualquier momento.</p>
+                                    <p className="text-xs leading-relaxed text-rose-200">{EMERGENCY} <a className="underline" href="https://canalsalut.gencat.cat/ca/salut-a-z/p/primers-auxilis/dolor-toracic/" target="_blank" rel="noreferrer">Canal Salut</a></p>
                                 </Card>
                                 <Card className="p-5 space-y-3">
-                                    <h3 className="text-[10px] font-black uppercase tracking-widest text-slate-500">Cada día, fuera del gimnasio</h3>
-                                    {[['Escritorio', 'No apoyes el peso del tronco en el codo izquierdo ni las costillas contra el borde de la mesa.'], ['Dormir de lado', 'Almohada firme entre rodillas y tobillos, para que la pierna de arriba no caiga y gire hacia dentro.'], ['Dormir boca arriba', 'Cojín bajo las rodillas (unos 10° de flexión).'], ['De pie con carga', 'Rodillas siempre con 5° de flexión. Nunca bloqueadas hacia atrás.']].map(([t, d]) => <div key={t}><div className="text-[12px] font-black text-slate-200">{t}</div><div className="text-[12px] text-slate-400 leading-snug">{d}</div></div>)}
+                                    <h3 className="text-sm font-bold text-slate-100">Qué cambia en esta fase</h3>
+                                    {[
+                                        ['Muñecas y codos', 'Evita los agarres fuertes, las suspensiones, los curls con peso y los apoyos sobre las manos. Si la muñeca se fatiga, termina ese ejercicio.'],
+                                        ['Pecho y hombro', 'Pausa los empujes, las aperturas, las tracciones, el apoyo del pecho y las cargas por encima de la cabeza. No busques el crujido ni presiones la zona.'],
+                                        ['Rodilla y cadera', 'Sin prensas, flexión profunda ni bloqueo de rodilla. Evita las máquinas de abrir y cerrar las piernas si pinchan, aunque luego se pase. Elige una alternativa en lugar de sumar series.'],
+                                        ['Cardio', 'Solo suave y autorizado, sin sprints ni objetivo de pulsaciones.'],
+                                    ].map(([label, hint]) => <div key={label} className="space-y-1">
+                                        <div className="font-bold text-xs text-slate-200">{label}</div>
+                                        <p className="text-xs leading-relaxed text-slate-400">{hint}</p>
+                                    </div>)}
                                 </Card>
-                                {LIBRARY.map(g => (
-                                    <Card key={g.title} className="p-5 space-y-1">
-                                        <h3 className="text-[10px] font-black uppercase tracking-widest text-slate-500 pb-1">{g.title}</h3>
-                                        {g.items.map(([t, u]) => <a key={u} href={u} target="_blank" rel="noreferrer" className="flex items-center gap-3 py-2 tap border-b border-white/[0.04] last:border-0"><span className="shrink-0" style={{ color: theme.accent }}><Ic d={I.play} s={18} /></span><span className="text-[12px] font-semibold text-slate-300 leading-snug">{t}</span></a>)}
-                                    </Card>
-                                ))}
-                                <p className="text-center text-[10px] text-slate-600 px-4">Basado en tu informe técnico-clínico. No sustituye al fisio ni al traumatólogo: si una zona pasa de 5/10, para y consúltalo.</p>
+                                <Card className="p-5 space-y-3">
+                                    <h3 className="text-sm font-bold">Seguimiento a las 24–48 h</h3>
+                                    <p className="text-xs leading-relaxed text-slate-300">Si aparece dolor, para. Pulsa «Me molesta · Pausar» para excluir ese ejercicio de los días nuevos. Las notas por sí solas no cambian la rutina.</p>
+                                    <p className="text-xs leading-relaxed text-slate-300">Desde Diario abre el día y edita la nota del ejercicio. Anota dónde molestó, con qué gesto, cómo estabas al terminar y cómo evolucionó al día siguiente y a las 48 h. Coméntalo en consulta antes de repetirlo.</p>
+                                    <p className="text-xs leading-relaxed text-slate-300">Las marcas anteriores son referencias. Revisa con tu fisio el agarre, el recorrido y la carga para volver de forma gradual. Si la rodilla se bloquea, falla o se hincha, pide valoración.</p>
+                                </Card>
+                                <Card className="p-5 space-y-3">
+                                    <h3 className="text-sm font-bold">Fuera del gimnasio</h3>
+                                    <p className="text-xs leading-relaxed text-slate-300">Al editar, apoya los pies, cambia de posición con frecuencia y evita presionar el costado contra la mesa. Ten en cuenta también el esfuerzo de las manos en el trabajo.</p>
+                                </Card>
+                                <Card className="p-5 space-y-3">
+                                    <h3 className="text-sm font-bold">Referencias</h3>
+                                    {[
+                                        ['Dolor de muñeca · NHS', 'https://www.nhs.uk/symptoms/hand-pain/wrist-pain/'],
+                                        ['Ejercicios de rodilla · AAOS', 'https://orthoinfo.aaos.org/en/recovery/knee-conditioning-program/'],
+                                        ['Síntomas de rodilla y menisco · NHS', 'https://www.nhs.uk/conditions/meniscus-tear/'],
+                                        ['Dolor de pecho · MedlinePlus', 'https://medlineplus.gov/spanish/ency/article/003079.htm']
+                                    ].map(([label, url]) => <a key={url} className="block text-xs underline text-slate-300 py-1" href={url} target="_blank" rel="noreferrer">{label}</a>)}
+                                </Card>
                             </div>
                         )}
 
@@ -1360,16 +1265,23 @@
                                 <Card className="p-5 space-y-4">
                                     <h3 className="text-[10px] font-black uppercase tracking-widest text-slate-500">Perfil</h3>
                                     <div><label className="text-[10px] font-bold text-slate-500 uppercase">Peso corporal (kg)</label><input type="number" inputMode="decimal" value={profile.bw} onChange={e => setProfile(p => ({ ...p, bw: e.target.value }))} className="bg-[#0B0F19] rounded-xl p-3 border border-white/[0.06] w-full font-black mt-1" /></div>
-                                    <p className="text-[10px] text-slate-500">Programa: Espalda → Cuádriceps → Pecho → Femoral → Hombro → Postura → Descanso. “Toca” pasa al siguiente día después del último que guardaste, sin mirar la fecha.</p>
+                                    <p className="text-xs leading-relaxed text-slate-400">Secuencia flexible de descarga · {ORDER.map(t => DAYS[t].short).join(' → ')}. Puedes elegir descanso cuando lo necesites.</p>
                                 </Card>
-
+                                <Card className="p-5 space-y-3">
+                                    <h3 className="text-sm font-bold">Ejercicios en pausa · {paused.length}</h3>
+                                    <p className="text-xs leading-relaxed text-slate-400">«Me molesta · Pausar» oculta ese nombre en las sesiones nuevas. Quita la pausa cuando lo hayas revisado con tu fisio. Se mantienen los días ya guardados y los borradores.</p>
+                                    {paused.map(name => <div key={name} className="flex items-center justify-between gap-2 text-xs">
+                                        <span className="min-w-0 break-words">{name}</span>
+                                        <button onClick={() => togglePause(name)} className="tap font-bold text-amber-200 py-3 shrink-0" aria-label={`Quitar pausa · ${name}`}>Quitar pausa</button>
+                                    </div>)}
+                                </Card>
                                 <Card className="p-5 space-y-3">
                                     <h3 className="text-[10px] font-black uppercase tracking-widest text-slate-500">Editor de días</h3>
-                                    <p className="text-[10px] text-slate-500">Personaliza los ejercicios por defecto de cada día. Afecta a los días nuevos que abras (no cambia sesiones ya guardadas).</p>
+                                    <p className="text-[10px] text-slate-500">Personaliza la fase de descarga. Las plantillas anteriores se guardan por separado y las sesiones ya iniciadas se conservan.</p>
                                     <div className="grid grid-cols-2 gap-2">
-                                        {ORDER.map(k => <button key={k} onClick={() => startEdit(k)} className="py-2.5 rounded-xl text-xs font-bold tap border flex items-center justify-center gap-1.5" style={editList && editDay === k ? { background: DAYS[k].accent, borderColor: DAYS[k].accent, color: '#fff' } : { borderColor: '#ffffff14', color: '#94a3b8' }}><span className="w-2 h-2 rounded-full" style={{ background: editList && editDay === k ? '#fff' : DAYS[k].accent }} />{DAYS[k].label}{Object.prototype.hasOwnProperty.call(templates, k) ? ' *' : ''}</button>)}
+                                        {ORDER.map(k => <button key={k} onClick={() => startEdit(k)} className="py-2.5 rounded-xl text-xs font-bold tap border flex items-center justify-center gap-1.5" style={editList && editDay === k ? { background: DAYS[k].accent, borderColor: DAYS[k].accent, color: '#fff' } : { borderColor: '#ffffff14', color: '#94a3b8' }}><span className="w-2 h-2 rounded-full" style={{ background: editList && editDay === k ? '#fff' : DAYS[k].accent }} />{DAYS[k].label}{Object.prototype.hasOwnProperty.call(templates, planKey(k)) ? ' *' : ''}</button>)}
                                     </div>
-                                    {Object.keys(templates).length > 0 && <p className="text-[9px] text-slate-600">* = día personalizado.</p>}
+                                    {ORDER.some(k => templates[planKey(k)]) && <p className="text-[9px] text-slate-600">* = día personalizado.</p>}
 
                                     {editList && (<div className="space-y-2.5 pt-1 fade-in">
                                         <div className="text-[11px] font-black uppercase tracking-widest pt-1" style={{ color: DAYS[editDay].accent }}>{DAYS[editDay].label}</div>
@@ -1402,19 +1314,19 @@
                                         </div>
                                     </div>)}
 
-                                    <button onClick={resetTemplates} className="w-full mt-1 py-2.5 rounded-xl text-[11px] font-bold text-rose-500/70 border border-rose-500/15 tap">Restablecer todo a la base original…</button>
+                                    <button onClick={resetTemplates} className="w-full mt-1 py-2.5 rounded-xl text-[11px] font-bold text-rose-500/70 border border-rose-500/15 tap">Restablecer plantillas de descarga…</button>
                                 </Card>
 
                                 <Card className="p-5 space-y-3">
                                     <h3 className="text-[10px] font-black uppercase tracking-widest text-slate-500">Recordatorio</h3>
                                     <button onClick={reqNotif} className="w-full py-3.5 rounded-xl font-bold text-sm flex items-center justify-center gap-2 tap" style={notif === 'granted' ? { background: theme.accent, color: '#fff' } : { background: '#0B0F19', border: '1px solid #ffffff14', color: '#94a3b8' }}><Ic d={I.bell} s={18} /> {notif === 'granted' ? 'Recordatorio activado (19:30)' : notif === 'unsupported' ? 'No soportado en este navegador' : 'Activar recordatorio 19:30'}</button>
-                                    <p className="text-[10px] text-slate-500">Si a las 19:30 no has entrenado ni registrado nada, te avisa para no perder la racha. Requiere tener la app abierta o instalada en pantalla de inicio (Android). Una web no puede notificar de forma garantizada si está totalmente cerrada.</p>
+                                    <p className="text-[10px] text-slate-500">A las 19:30 te recuerda registrar cómo estás, también en días de descanso. Requiere tener la app abierta o instalada en pantalla de inicio (Android). Una web no puede notificar de forma garantizada si está totalmente cerrada.</p>
                                 </Card>
                                 <Card className="p-5 space-y-4">
                                     <h3 className="text-[10px] font-black uppercase tracking-widest text-slate-500">Copia de seguridad</h3>
                                     <p className="text-[10px] text-slate-500">{lastBackup ? `Última copia: ${lastBackup} (hace ${daysSinceBackup} días).` : 'Aún no has hecho ninguna copia.'} La app te avisa a los 14 días. Se guarda en Descargas con nombre fecha_MDPower.json.</p>
                                     <button onClick={exportBackup} className="w-full bg-[#0B0F19] border border-white/[0.06] py-3.5 rounded-xl font-bold text-sm flex items-center justify-center gap-2 tap"><Ic d={I.save} s={18} /> Descargar copia (JSON)</button>
-                                    <p className="text-xs text-slate-400">Solo se añaden fechas que faltan. Si coinciden, se conserva lo que guardaste en este dispositivo.</p>
+                                    <p className="text-xs text-slate-400">Se añaden solo las fechas que faltan y se combinan las listas de ejercicios en pausa.</p>
                                     <input type="file" ref={fileRef} onChange={importBackup} className="hidden" accept=".json" />
                                     <button onClick={() => fileRef.current.click()} className="w-full border border-white/10 py-3.5 rounded-xl font-bold text-sm text-slate-400 flex items-center justify-center gap-2 tap"><Ic d={I.up} s={18} /> Combinar copia (JSON)</button>
                                 </Card>
@@ -1423,7 +1335,7 @@
                                     <div className="flex gap-1.5">{[[30, '1M'], [90, '3M'], [180, '6M'], [365, '1A'], [9999, 'TODO']].map(([rv, l]) => <button key={rv} onClick={() => setRange(rv)} className="flex-1 py-2 text-[11px] font-bold rounded-lg border tap" style={range === rv ? { background: theme.accent, borderColor: theme.accent, color: '#fff' } : { borderColor: '#ffffff14', color: '#64748b' }}>{l}</button>)}</div>
                                     <button onClick={exportReport} className="w-full bg-[#0B0F19] border border-white/[0.06] py-3.5 rounded-xl font-bold text-sm flex items-center justify-center gap-2 tap"><Ic d={I.sheet} s={18} /> Descargar informe</button>
                                 </Card>
-                                <p className="text-center text-[10px] text-slate-600 pt-2">Moldovan Power v3.2 · datos en este dispositivo</p>
+                                <p className="text-center text-[10px] text-slate-600 pt-2">Moldovan Power v3.3 · datos en este dispositivo</p>
                             </div>
                         )}
                     </div>
@@ -1445,7 +1357,7 @@
     </script>
     <script>
         if ('serviceWorker' in navigator) {
-            navigator.serviceWorker.register('./sw.js?v=3.2', { updateViaCache: 'none' }).catch(() => {});
+            navigator.serviceWorker.register('./sw.js?v=3.3', { updateViaCache: 'none' }).catch(() => {});
         }
     </script>
 </body>
