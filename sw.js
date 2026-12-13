@@ -1,5 +1,5 @@
 // La sesión vive en localStorage. Actualizar solo la caché de esta aplicación.
-const CACHE = 'moldovan-power-v3.3.1';
+const CACHE = 'moldovan-power-v3.4';
 const HOME = new URL('./', self.registration.scope).href;
 const ASSETS = ['./', './index.html', './MoldovanPower.html', './manifest.webmanifest', './MoldovanPower_logo.svg', './icon-192.png', './icon-512.png'];
 const SCRIPTS = new Set([
