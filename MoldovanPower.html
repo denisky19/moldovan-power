@@ -108,6 +108,7 @@
             { k: 'shoulder', label: 'Hombro derecho',         short: 'Hombro' },
             { k: 'groin',    label: 'Ingle / pelvis',         short: 'Ingle' },
             { k: 'knee',     label: 'Rodilla izq. (menisco)', short: 'Rodilla' },
+            { k: 'elbow',    label: 'Codos',                  short: 'Codo' },
             { k: 'wrist',    label: 'Muñeca derecha',         short: 'Muñeca' },
         ];
         const ZONE = Object.fromEntries(ZONES.map(z => [z.k, z]));
@@ -156,6 +157,35 @@
         const cardio = (method, target, cue) => ({ name: 'Cardio zona 2', kind: 'cardio', block: 'cardio', target, cue, cardio: { method, km: '', time: '', ppm: '', rounds: '' } });
         const CARDIO_CUE = 'Pulso constante 140-150. Nada de sprints (más de 160) mientras moleste el esternón o el costado.';
 
+        // Alternativas opcionales para sesiones nuevas, sin cargas heredadas.
+        const optional = (name, zones, cue, guide) => ({
+            name, kind: 'reps', zones, guide, optional: true, sets: S(1),
+            target: 'Opcional · sin carga · por lado',
+            cue, cond: 'Solo si tu fisio lo autoriza y no duele. Si molesta, para y omítelo.'
+        });
+        const kneeGuide = 'https://www.cuh.nhs.uk/our-services/physiotherapy-outpatients/outpatient-physio-resources/resources/knee/early-knee-exercises/';
+        const armGuide = 'https://www.leedsth.nhs.uk/patients/resources/elbow-exercises/';
+        const swaps = new Map([
+            ['Prensa inclinada', optional('Isométrico de cuádriceps tumbado', ['knee'],
+                'Con la pierna estirada, contrae suavemente el muslo contra la colchoneta y relaja. No fuerces la rodilla hacia atrás.', kneeGuide)],
+            ['Prensa a una pierna', optional('Elevación de pierna recta tumbado', ['knee', 'groin'],
+                'Boca arriba, con la otra rodilla doblada. Activa el muslo, eleva ligeramente la pierna recta y baja despacio.', kneeGuide)],
+            ['Elevaciones en Y en banco inclinado', { ...optional('Retracción escapular sentado', ['shoulder', 'sternum', 'side'],
+                'Con los brazos relajados, acerca suavemente los omóplatos hacia atrás y abajo. Relaja sin subir los hombros.',
+                'https://www.worcsacute.nhs.uk/leaflets/upper-limb-exercise/'), target: 'Opcional · sin carga' }],
+            ['Curl de bíceps con respaldo o predicador', optional('Flexión de codo con agarre neutro', ['wrist', 'elbow'],
+                'Sentado, brazo junto al cuerpo, pulgar arriba y mano relajada. Dobla el codo y vuelve despacio sin girar la muñeca.', armGuide)],
+            ['Curl de muñeca', null],
+            ['Curl de antebrazo', null],
+            ['Press francés con mancuernas en el suelo', optional('Extensión de codo sentado a un brazo', ['elbow', 'wrist', 'shoulder'],
+                'Un brazo cada vez. Mantén el codo junto al cuerpo y extiéndelo despacio sin bloquearlo. Vuelve sin forzar.', armGuide)],
+        ]);
+        const adaptPlan = list => list.flatMap(ex => {
+            if (!swaps.has(ex.name)) return [ex];
+            const alt = swaps.get(ex.name);
+            return alt ? [{ ...alt, block: ex.block || 'main' }] : [];
+        });
+
         const TEMPLATES = {
             back: [
                 ...WARM_TORSO,
@@ -172,28 +202,20 @@
                   cue: 'Codos abiertos 45-60°. Tira hacia la boca del estómago (no al ombligo) y aguanta 2 s juntando escápulas.' },
                 { name: 'Face pull con cuerda', kind: 'weighted', rest: 75, range: [12, 15], inc: 2.5, video: yt('X-xCQ1gh-kA'), sets: S(3), zones: ['shoulder'],
                   target: '3 × 15', cue: 'Cuerda hacia la frente rotando hacia fuera (puños detrás de las orejas). Sustituye al pájaro en máquina con el pecho apoyado.' },
-                { name: 'Curl de bíceps con respaldo o predicador', kind: 'weighted', rest: 75, range: [10, 12], inc: 1, video: yt('lXbs6as_TvA'), sets: S(3), zones: ['wrist'],
-                  target: '3 × 10-12', cue: 'Espalda apoyada, sin balanceo. Muñeca recta.' },
-                { name: 'Curl de muñeca', kind: 'weighted', rest: 60, range: [15, 15], inc: 1, video: yt('nUkrUUrrCLs'), sets: S(3), zones: ['wrist'],
-                  target: '3 × 15 · ligero', cond: 'Opcional. Solo si la muñeca derecha está a 0-2/10.', cue: 'Antebrazo apoyado, recorrido cómodo, sin dolor.' },
+                swaps.get('Curl de bíceps con respaldo o predicador'),
                 cardio('treadmill', '20-25 min · 140-150 ppm', 'Caminata inclinada o trote suave. ' + CARDIO_CUE),
                 ...COOL_TORSO,
             ],
             quads: [
                 ...WARM_LEGS,
                 { name: 'Sentadilla isométrica en pared', kind: 'timer', rest: 90, video: yt('7imrzDWGOtk'), sets: T(3, 45), zones: ['knee'],
-                  target: '3 × 40-45 s · unos 60° de flexión', alt: 'Hazla igualmente, pero más alta (menos flexión), en un ángulo sin dolor. Suele aliviar.',
+                  target: '3 × 40-45 s · unos 60° de flexión', alt: 'Omítela si hay molestias.',
                   cue: 'Un palmo por encima del ángulo recto. Rodillas mirando al segundo dedo del pie.' },
                 { name: 'Extensión de cuádriceps', kind: 'weighted', rest: 90, range: [12, 15], inc: 2.5, video: yt('ndnA6yvGoqQ'), sets: S(4), zones: ['knee'],
                   target: '4 × 12-15', alt: 'Peso ligero y solo la parte alta del recorrido, con pausas de 3 s arriba.',
                   cue: 'Ajusta el rodillo para empezar a 75-80° (no doblar a tope). Sube en 2 s, aguanta 3 s arriba apretando el vasto interno, baja en 3 s.' },
-                { name: 'Prensa inclinada', kind: 'weighted', rest: 150, range: [12, 12], inc: 10, video: yt('bNsrqXUIJqc'), zones: ['knee'],
-                  sets: [{ label: 'Aprox', w: '60', r: '10' }, ...W(3, 100)],
-                  target: '3 × 12 · 100-120 kg', alt: 'Baja a 60-80 kg y recorta aún más la bajada. Si la rodilla pasa de 4/10, sáltala.',
-                  cue: 'Frena a 70-75°. Pies en la mitad alta. Bajada en 3 s. Sube SIN bloquear rodillas. Cabeza y hombros relajados.' },
-                { name: 'Prensa a una pierna', kind: 'weighted', rest: 90, range: [12, 12], inc: 5, video: yt('VpHZ_ELh10Y'), sets: W(2, 30), zones: ['knee'],
-                  target: '2 × 12 por pierna · 30-40 kg', alt: 'Peso mínimo o sáltala hoy.',
-                  cue: 'Recorrido corto. La rodilla apunta al segundo dedo del pie (que no se meta hacia dentro).' },
+                swaps.get('Prensa inclinada'),
+                swaps.get('Prensa a una pierna'),
                 { name: 'Gemelo sentado en máquina', kind: 'weighted', rest: 60, range: [15, 15], inc: 5, video: yt('fRsvxLFYEh4'), sets: S(4),
                   target: '4 × 15', cue: 'Pausa de 2 s arriba y 2 s abajo.' },
                 cardio('bike', '20 min · 140-150 ppm', 'Bici con sillín alto y tronco erguido, sin cargar peso en los codos. ' + CARDIO_CUE),
@@ -210,10 +232,9 @@
                   cue: 'Tumbado en el suelo con agarre neutro: el suelo hace de tope y protege el esternón. Sustituye para siempre a las aperturas.' },
                 { name: 'Band pull-apart o face pull', kind: 'reps', rest: 45, video: yt('5OvpIHIaWDA'), sets: S(3),
                   target: '3 × 15 suaves', cue: 'Intercálalo entre series para mantener las escápulas activas en el día de empuje.' },
-                { name: 'Tríceps en polea alta (cuerda o V)', kind: 'weighted', rest: 75, range: [12, 12], inc: 2.5, video: yt('uZg6VtRhwQY'), sets: S(3), zones: ['wrist'],
+                { name: 'Tríceps en polea alta (cuerda o V)', kind: 'weighted', rest: 75, range: [12, 12], inc: 2.5, video: yt('uZg6VtRhwQY'), sets: S(3), zones: ['wrist', 'elbow'],
                   target: '3 × 12', cue: 'Hombros fijos atrás y abajo. Solo se mueve el antebrazo.' },
-                { name: 'Press francés con mancuernas en el suelo', kind: 'weighted', rest: 75, range: [12, 12], inc: 1, video: yt('brrm--3S-b0'), sets: S(3), zones: ['wrist'],
-                  target: '3 × 12 · agarre neutro', cue: 'Nada de extensiones por detrás de la nuca (arquean la espalda y estiran serrato y esternón).' },
+                swaps.get('Press francés con mancuernas en el suelo'),
                 cardio('treadmill', '20-25 min · 140-150 ppm', CARDIO_CUE),
                 ...COOL_TORSO,
             ],
@@ -252,9 +273,7 @@
                 { name: 'Encogimientos de trapecio de pie', kind: 'weighted', rest: 90, range: [12, 15], inc: 2, video: yt('NDFLF-IhIrY'), sets: S(4), zones: ['knee', 'wrist'],
                   target: '4 × 12-15', alt: 'Hazlos sentado o con el pecho apoyado en un banco inclinado (vídeo en Guía).',
                   cue: 'Mirada al suelo a 1 m, rodillas con 5° de flexión (NUNCA bloqueadas). Torso 15° adelante, mancuernas a los lados. Hombros arriba y atrás en diagonal, 2 s arriba.' },
-                { name: 'Elevaciones en Y en banco inclinado', kind: 'weighted', rest: 60, range: [12, 12], inc: 1, video: yt('jo6ELwm1C7Y'), sets: W(3, 2), zones: ['sternum', 'shoulder'],
-                  target: '3 × 12 · 2-4 kg', alt: 'Hazlas de pie con el tronco inclinado 45°, sin apoyar el pecho.',
-                  cue: 'Pulgares al techo. Baja las escápulas antes de subir. Si apoyar el pecho en el banco molesta el esternón, hazlas de pie inclinado.' },
+                swaps.get('Elevaciones en Y en banco inclinado'),
                 cardio('treadmill', '20-25 min · 140-150 ppm', CARDIO_CUE),
                 ...COOL_TORSO,
             ],
@@ -350,21 +369,56 @@
         const dstr = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
         const todayStr = () => dstr(new Date());
         const isWarmSet = (s) => /^(aprox|cal)/i.test(s?.label || '');
-        const seed = (t, rm, prevEx, base) => {
-            const ex = JSON.parse(JSON.stringify(base || TEMPLATES[t] || []));
-            if (prevEx && prevEx.length) {
-                ex.forEach(e => {
-                    const p = prevEx.find(x => x.name === e.name);
-                    if (p && Array.isArray(p.sets) && Array.isArray(e.sets)) {
-                        e.sets.forEach((st, i) => {
-                            const ps = p.sets[i];
-                            if (ps && ps.w !== undefined && ps.w !== '') st.w = String(ps.w);
-                        });
-                    }
+        // Ni las cargas sugeridas, ni la duración prevista, ni el método por defecto son marcas.
+        const workSets = ex => (ex.sets || []).filter(s => !isWarmSet(s) && Number(s.r) > 0);
+        const recorded = ex => {
+            if (ex.kind === 'checklist') return !!ex.done;
+            if (ex.kind === 'timer') return (ex.sets || []).some(s => s.done && Number(s.sec) > 0);
+            if (ex.kind === 'cardio') return ['km', 'time', 'ppm', 'rounds'].some(k => Number(ex.cardio?.[k]) > 0);
+            return workSets(ex).length > 0;
+        };
+        const keyName = name => (name || '').trim().toLowerCase().replace(/\s+/g, ' ');
+        // Historial ordenado de más reciente a más antiguo. Ignorar huecos y días futuros.
+        const previous = (hist, date, ex) => {
+            for (const day of hist) {
+                if (day.date >= date) continue;
+                const match = day.exercises.find(p => keyName(p.name) === keyName(ex.name)
+                    && p.kind === ex.kind && (p.kind !== 'cardio' || p.cardio?.method === ex.cardio?.method) && recorded(p));
+                if (match) return { day, ex: match };
+            }
+            return null;
+        };
+        const seed = (base, hist, date) => {
+            const list = JSON.parse(JSON.stringify(base));
+            for (const ex of list) {
+                if (ex.kind !== 'weighted' || ex.optional) continue;
+                const prior = previous(hist, date, ex);
+                if (!prior) continue;
+                const sets = prior.ex.sets.filter(s => !isWarmSet(s));
+                ex.sets.filter(s => !isWarmSet(s)).forEach((s, i) => {
+                    const p = sets[i];
+                    if (Number(p?.r) > 0 && p.w != null && p.w !== '') s.w = String(p.w);
                 });
             }
-            return ex;
+            return list;
         };
+        const shortDate = date => date.split('-').reverse().join('/');
+        const summary = ex => {
+            if (ex.kind === 'checklist') return 'Hecho';
+            if (ex.kind === 'timer') return ex.sets.filter(s => s.done && s.sec > 0).map(s => fmt(Number(s.sec))).join(' · ');
+            if (ex.kind === 'cardio') {
+                const c = ex.cardio;
+                return [CARDIO_METHODS[c.method], c.km && c.km + ' km', c.time && c.time + ' min', c.ppm && c.ppm + ' ppm', c.rounds && c.rounds + ' rondas'].filter(Boolean).join(' · ');
+            }
+            const groups = [];
+            for (const s of workSets(ex)) {
+                const label = ex.kind === 'reps' || !Number(s.w) ? '' : String(s.w).replace('.', ',') + ' kg × ';
+                if (groups.at(-1)?.label !== label) groups.push({ label, reps: [] });
+                groups.at(-1).reps.push(s.r);
+            }
+            return groups.map(g => g.label + g.reps.join(' + ') + (g.label ? '' : ' reps')).join(' · ');
+        };
+        const relatedVariants = { 'Hip thrust en máquina': 'Hip Thrust a una pierna' };
         const CARDIO_METHODS = { treadmill: 'Cinta incl.', walk: 'Caminar', bike: 'Bici', elliptical: 'Elíptica', hiit: 'HIIT' };
         const CARDIO_OFFER = ['treadmill', 'walk', 'bike', 'elliptical']; // HIIT queda fuera mientras haya inflamación
         const HR_CAP = 160;
@@ -376,7 +430,8 @@
         const normPain = (pain) => {
             if (typeof pain === 'number' || typeof pain === 'string') pain = { wrist: Number(pain) || 0 };
             pain = pain || {};
-            return Object.fromEntries(ZONES.map(z => [z.k, Number(pain[z.k]) || 0]));
+            // Un dato sin medir en copias anteriores no equivale a dolor cero.
+            return Object.fromEntries(ZONES.filter(z => z.k !== 'elbow' || z.k in pain).map(z => [z.k, Number(pain[z.k]) || 0]));
         };
         const normEntry = (e) => {
             if (!e) return null;
@@ -389,7 +444,17 @@
         };
         const profileFrom = (p = {}) => ({ bw: p.bw ?? 85, oneRM: p.oneRM ?? p.pullRef ?? p.pull ?? 40 });
         const loadProfile = () => profileFrom(JSON.parse(localStorage.getItem('mp2_prof') || localStorage.getItem('mp_prof') || '{}'));
-        const loadHistory = () => { const raw = localStorage.getItem('mp2_hist') || localStorage.getItem('mp_hist'); if (!raw) return []; try { return (JSON.parse(raw) || []).map(normEntry).filter(Boolean).sort((a, b) => new Date(b.date) - new Date(a.date)); } catch { return []; } };
+        const loadHistory = () => {
+            const raw = localStorage.getItem('mp2_hist') || localStorage.getItem('mp_hist');
+            let history;
+            try { history = (JSON.parse(raw || '[]') || []).map(normEntry).filter(Boolean); }
+            catch { return []; }
+            for (const draft of Object.values(loadDrafts())) {
+                if (!draft?.date || !draft.dayType || !Array.isArray(draft.exercises) || !hasContent(draft)) continue;
+                if (!history.some(h => h.date === draft.date)) history.push(normEntry({ ...draft, id: draft.ts }));
+            }
+            return history.sort((a, b) => b.date.localeCompare(a.date));
+        };
         const loadWeight = () => { try { return (JSON.parse(localStorage.getItem('mp2_weight') || '[]') || []).filter(x => x && x.date).sort((a, b) => new Date(b.date) - new Date(a.date)); } catch { return []; } };
 
         /* ---------- AUTOGUARDADO ---------- */
@@ -398,10 +463,12 @@
         const loadDrafts = () => { try { return JSON.parse(localStorage.getItem(DRAFT_KEY)) || {}; } catch { return {}; } };
         const writeDraft = (sess) => {
             try {
-                const d = loadDrafts(); d[sess.date] = { ...sess, ts: Date.now() };
-                const cut = Date.now() - 21 * 86400000; Object.keys(d).forEach(k => { if ((d[k].ts || 0) < cut) delete d[k]; });
+                const d = loadDrafts(); d[sess.date] = { ...sess, edited: true, ts: Date.now() };
+                const cut = Date.now() - 21 * 86400000;
+                Object.keys(d).forEach(k => { if ((d[k].ts || 0) < cut && !hasContent(d[k]) && !d[k].edited) delete d[k]; });
                 localStorage.setItem(DRAFT_KEY, JSON.stringify(d));
-            } catch (e) {}
+                return true;
+            } catch (e) { return false; }
         };
         const dropDraft = (date) => { try { const d = loadDrafts(); delete d[date]; localStorage.setItem(DRAFT_KEY, JSON.stringify(d)); } catch (e) {} };
         // ¿Hay entreno real apuntado? (no cuenta lo que viene pre-rellenado)
@@ -576,9 +643,10 @@
             const [restAt, setRestAt] = useState(null);
             const [restNonce, setRestNonce] = useState(0);
             const [tab, setTab] = useState('today');
-            const [date, setDate] = useState(todayStr());
+            const [date, setDate] = useState(todayStr);
             const [session, setSession] = useState({ date: null, dayType: null, pain: emptyPain(), painSet: false, notes: '', exercises: [] });
             const [autoAt, setAutoAt] = useState('');
+            const [saveError, setSaveError] = useState(false);
             const [toast, setToast] = useState('');
             const [expanded, setExpanded] = useState(null);
             const [adding, setAdding] = useState(false);
@@ -597,12 +665,12 @@
             const fileRef = useRef(null);
 
             useEffect(() => localStorage.setItem('mp2_prof', JSON.stringify(profile)), [profile]);
-            useEffect(() => localStorage.setItem('mp2_hist', JSON.stringify(history)), [history]);
+
             useEffect(() => localStorage.setItem('mp2_weight', JSON.stringify(weightLog)), [weightLog]);
             useEffect(() => localStorage.setItem('mp2_charts', JSON.stringify(charts)), [charts]);
             useEffect(() => localStorage.setItem('mp2_templates', JSON.stringify(templates)), [templates]);
             useEffect(() => { try { localStorage.setItem('mp2_wform', JSON.stringify(wForm)); } catch (e) {} }, [wForm]);
-            const baseFor = (t) => (Object.prototype.hasOwnProperty.call(templates, t) ? templates[t] : TEMPLATES[t]) || [];
+            const baseFor = (t, plans = templates) => Array.isArray(plans[t]) ? adaptPlan(plans[t]) : TEMPLATES[t] || [];
             // ---- Editor de plantillas ----
             const startEdit = (t) => { setEditDay(t); setEditList(JSON.parse(JSON.stringify(baseFor(t)))); };
             const editUpd = (k, fn) => setEditList(l => l.map((e, i) => i === k ? fn({ ...e }) : e));
@@ -643,44 +711,26 @@
             const dayType = session.dayType || suggestType;
             const theme = DAYS[dayType] || DAYS.rest;
 
-            const lastSame = (t) => { const h = history.find(x => x.dayType === t && x.date !== date); return h ? h.exercises : null; };
+            const previousWorkout = history.find(h => h.date < date && h.exercises.some(recorded));
+            const previousType = history.find(h => h.date < date && h.dayType === dayType && h.exercises.some(recorded));
+            const reference = previousType || previousWorkout;
 
             // Abre un día: borrador (lo último que escribiste) > sesión guardada > plantilla del día que toca.
-            const loadDay = (d, hist, useDraft = true) => {
-                const draft = useDraft ? loadDrafts()[d] : null;
+            const loadDay = (d, hist, plans = templates) => {
+                const draft = loadDrafts()[d];
                 const saved = hist.find(h => h.date === d);
-                if (draft && draft.dayType && Array.isArray(draft.exercises)) return { date: d, dayType: draft.dayType, pain: normPain(draft.pain), painSet: !!draft.painSet, notes: draft.notes || '', exercises: draft.exercises };
+                if (draft?.dayType && Array.isArray(draft.exercises) && (draft.edited || hasContent(draft) || !saved)) return { date: d, dayType: draft.dayType, pain: normPain(draft.pain), painSet: !!draft.painSet, notes: draft.notes || '', exercises: draft.exercises };
                 if (saved) return { date: d, dayType: saved.dayType, pain: normPain(saved.pain), painSet: saved.painSet ?? true, notes: saved.notes, exercises: JSON.parse(JSON.stringify(saved.exercises)) };
-                const sg = hist.length ? nextAfter(hist[0].dayType) : ORDER[0];
-                const ls = hist.find(x => x.dayType === sg && x.date !== d);
-                return { date: d, dayType: sg, pain: emptyPain(), painSet: false, notes: '', exercises: seed(sg, profile.oneRM, ls ? ls.exercises : null, baseFor(sg)) };
+                const last = hist.find(x => x.date < d);
+                const sg = last ? nextAfter(last.dayType) : ORDER[0];
+                return { date: d, dayType: sg, pain: emptyPain(), painSet: false, notes: '', exercises: seed(baseFor(sg, plans), hist, d) };
             };
-            useEffect(() => { setSession(loadDay(date, history)); }, [date]);
-
-            const changeDay = (t) => setSession(s => ({ ...s, dayType: t, exercises: seed(t, profile.oneRM, lastSame(t), baseFor(t)) }));
-            const lastPerf = (name) => {
-                const h = history.filter(x => x.date !== date).find(x => (x.exercises || []).some(e => e.name === name));
-                if (!h) return null;
-                const ex = h.exercises.find(e => e.name === name); if (!ex) return null;
-                const ds = h.date.slice(5); // MM-DD
-                if (ex.kind === 'checklist') return ex.done ? `Última ${ds}: hecho` : null;
-                if (ex.kind === 'timer') { const t = (ex.sets || []).map(s => fmt(Number(s.sec) || 0)).join(' · '); return t ? `Última ${ds}: ${t}` : null; }
-                if (ex.kind === 'cardio') { const c = ex.cardio || {}; const bits = [CARDIO_METHODS[c.method] || '', c.km && c.km + 'km', c.time && c.time + 'min', c.ppm && c.ppm + 'ppm', c.rounds && c.rounds + 'rnd'].filter(Boolean).join(' · '); return bits ? `Última ${ds}: ${bits}` : null; }
-                // weighted / reps: agrupar por peso preservando orden de aparición
-                const sets = (ex.sets || []).filter(s => (s.w !== '' && s.w !== undefined && s.w !== null) || (s.r !== '' && s.r !== undefined && s.r !== null));
-                if (!sets.length) return null;
-                const groups = [];
-                sets.forEach(s => {
-                    const hasW = s.w !== '' && s.w !== undefined && s.w !== null;
-                    const wNum = parseFloat(s.w);
-                    const key = hasW ? String(isNaN(wNum) ? s.w : wNum) : '__none__';
-                    const label = !hasW ? '' : `${String(isNaN(wNum) ? s.w : wNum).replace('.', ',')} kg`;
-                    let g = groups.find(x => x.key === key);
-                    if (!g) { g = { key, label, reps: [] }; groups.push(g); }
-                    g.reps.push((s.r !== '' && s.r !== undefined && s.r !== null) ? String(s.r) : '0');
-                });
-                const lines = groups.map(g => `${g.label ? g.label + ' · ' : ''}${g.reps.join('+')}r`);
-                return `Última ${ds}:\n${lines.join('\n')}`;
+            const changeDay = (t) => {
+                if (t === dayType) return;
+                if ((history.some(h => h.date === date) || hasContent(session)) &&
+                    !confirm('Ya hay una sesión en esta fecha. Cambiar de rutina sustituirá los ejercicios y las series del día. ¿Continuar?')) return;
+                setSession(s => ({ ...s, dayType: t, exercises: seed(baseFor(t), history, date) }));
+                setRestAt(null);
             };
             const daysSinceBackup = lastBackup ? Math.floor((Date.now() - new Date(lastBackup).getTime()) / 86400000) : Infinity;
             const needBackup = daysSinceBackup >= 14;
@@ -690,62 +740,77 @@
             const worstZone = (ex, pain) => (ex.zones || []).reduce((b, z) => ((Number((pain || {})[z]) || 0) > (Number((pain || {})[b]) || 0) ? z : b), (ex.zones || [])[0]);
             const exStatus = (ex) => {
                 if (!session.painSet || !(ex.zones || []).length) return null;
-                const m = zoneMax(ex, session.pain); if (m < 3) return null;
+                const m = zoneMax(ex, session.pain);
+                if (ex.optional && m > 0) return { lvl: 'red', txt: 'Hay molestias en la zona. Omite esta alternativa.' };
+                if (m < 3) return null;
                 const z = ZONE[worstZone(ex, session.pain)]?.short || '';
                 if (m >= 5) return { lvl: 'red', txt: `${z} ${m}/10 → hoy sáltalo.` };
                 return { lvl: 'amber', txt: `${z} ${m}/10 → ${ex.alt || 'baja un 20-30% la carga y recorta el recorrido.'}` };
             };
             /* ---- Doble progresión conservadora: subir solo con el tope de reps en todas las series y 0/10 ---- */
-            const progress = (ex) => {
-                if (ex.kind !== 'weighted' || !Array.isArray(ex.range)) return null;
-                const h = history.filter(x => x.date < date).find(x => (x.exercises || []).some(e => e.name === ex.name));
-                if (!h) return null;
-                const prev = h.exercises.find(e => e.name === ex.name);
-                const work = (prev.sets || []).filter(s => !isWarmSet(s) && (s.r !== '' || s.w !== ''));
-                if (!work.length) return null;
+            const progress = (ex, prior) => {
+                if (ex.kind !== 'weighted' || !Array.isArray(ex.range) || !prior || ex.optional || swaps.has(ex.name)) return null;
+                const { day: h, ex: prev } = prior;
+                if (!session.painSet || !h.painSet || zoneMax(ex, h.pain) || zoneMax(ex, session.pain)
+                    || (ex.zones || []).some(z => h.pain[z] == null || session.pain[z] == null)) return null;
+                const work = workSets(prev);
+                if (work.length < Math.max(ex.sets.filter(s => !isWarmSet(s)).length, prev.sets.filter(s => !isWarmSet(s)).length)
+                    || work.some(s => !(Number(s.w) > 0))) return null;
                 const hi = ex.range[1];
                 const hit = work.every(s => (parseInt(s.r) || 0) >= hi);
                 if (!hit) return { up: false, txt: `Mantén el peso hasta hacer ${hi} reps en todas las series.` };
-                const painPrev = zoneMax(ex, h.pain);
-                if (painPrev > 0) return { up: false, txt: `Llegaste a ${hi} reps, pero hubo molestia (${painPrev}/10). Mantén el peso.` };
-                if (!session.painSet) return { up: false, txt: `Llegaste a ${hi} reps. Rellena el semáforo de hoy para saber si toca subir.` };
-                const painNow = zoneMax(ex, session.pain);
-                if (painNow > 0) return { up: false, txt: `Llegaste a ${hi} reps, pero hoy hay molestia (${painNow}/10). Mantén el peso.` };
                 const w = Math.max(...work.map(s => parseFloat(s.w) || 0));
                 const n = (v) => String(v).replace('.', ',');
-                return { up: true, txt: `Toca subir: ${w ? `${n(w)} → ${n(Math.round((w + (ex.inc || 2.5)) * 2) / 2)} kg` : `+${n(ex.inc || 2.5)} kg`} (tope de reps y 0/10 durante y después).` };
+                return { up: true, txt: `Solo si sigues sin dolor y tu plan lo permite, valora subir de ${w ? `${n(w)} → ${n(Math.round((w + (ex.inc || 2.5)) * 2) / 2)} kg` : `+${n(ex.inc || 2.5)} kg`} (confirma también las 24-48 h posteriores).` };
             };
             const okName = (name) => { const why = blacklisted(name); return !why || confirm(`"${name}" está en tu lista negra (${why}). ¿Añadirlo igualmente?`); };
 
-            // Escribe la sesión en el historial al momento (también en localStorage, por si la app se cierra justo después).
-            const histRef = useRef(history); histRef.current = history;
-            const sessRef = useRef(session); sessRef.current = session;
-            const commitTimer = useRef(null);
-            const commit = (s) => {
-                if (!s || !s.date || !s.dayType) return;
-                const h = histRef.current; const prev = h.find(x => x.date === s.date);
-                const entry = { id: prev?.id || Date.now(), date: s.date, dayType: s.dayType, bw: profile.bw, pain: { ...s.pain }, painSet: s.painSet, notes: s.notes, exercises: JSON.parse(JSON.stringify(s.exercises)) };
-                const next = [entry, ...h.filter(x => x.date !== s.date)].sort((a, b) => new Date(b.date) - new Date(a.date));
-                histRef.current = next;
-                try { localStorage.setItem('mp2_hist', JSON.stringify(next)); } catch (e) {}
-                setHistory(next);
-                setAutoAt(new Date().toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' }));
+            // Escribir al editar, nunca por abrir o consultar el diario. Guardado síncrono antes de cambiar de fecha.
+            const histRef = useRef(history);
+            const loaded = useRef(null);
+            const openSession = s => {
+                loaded.current = s;
+                setAutoAt('');
+                setRestAt(null);
+                setSession(s);
             };
-            const autoCommit = () => { const s = sessRef.current; if (s && s.date && s.dayType && (histRef.current.some(x => x.date === s.date) || hasContent(s))) commit(s); };
-            // Cada cambio: borrador al instante y sesión al historial a los 0,7 s (o al salir de la app).
-            useEffect(() => {
-                if (!session.date || !session.dayType) return;
-                writeDraft(session);
-                clearTimeout(commitTimer.current);
-                commitTimer.current = setTimeout(autoCommit, 700);
+            useEffect(() => { openSession(loadDay(date, histRef.current)); }, [date]);
+            const withSession = (hist, s) => {
+                const prev = hist.find(x => x.date === s.date);
+                const entry = { ...prev, id: prev?.id || Date.now(), date: s.date, dayType: s.dayType, bw: prev?.bw ?? profile.bw,
+                    pain: s.pain, painSet: s.painSet, notes: s.notes, exercises: s.exercises };
+                return [entry, ...hist.filter(x => x.date !== s.date)].sort((a, b) => b.date.localeCompare(a.date));
+            };
+            const storedHist = useRef(localStorage.getItem('mp2_hist'));
+            const persist = next => {
+                try {
+                    // Evita que una pestaña abierta antes de otro guardado pise ese historial.
+                    if (storedHist.current !== localStorage.getItem('mp2_hist')) throw new Error('Cambios en otra ventana');
+                    const raw = JSON.stringify(next);
+                    localStorage.setItem('mp2_hist', raw);
+                    storedHist.current = raw;
+                }
+                catch { setSaveError(true); return false; }
+                histRef.current = next;
+                setHistory(next);
+                setSaveError(false);
+                return true;
+            };
+            const commit = s => {
+                if (!s.date || !s.dayType || !persist(withSession(histRef.current, s))) return false;
+                dropDraft(s.date);
+                setAutoAt(new Date().toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' }));
+                return true;
+            };
+            React.useLayoutEffect(() => {
+                if (!session.date || !session.dayType || loaded.current === session) return;
+                if (histRef.current.some(h => h.date === session.date) || hasContent(session)) {
+                    if (!commit(session) && storedHist.current === localStorage.getItem('mp2_hist')) writeDraft(session);
+                } else {
+                    setSaveError(!writeDraft(session));
+                }
             }, [session]);
-            useEffect(() => {
-                const flush = (e) => { if (e.type === 'pagehide' || document.visibilityState === 'hidden') { clearTimeout(commitTimer.current); const s = sessRef.current; if (s && s.date && s.dayType) writeDraft(s); autoCommit(); } };
-                document.addEventListener('visibilitychange', flush); window.addEventListener('pagehide', flush);
-                return () => { document.removeEventListener('visibilitychange', flush); window.removeEventListener('pagehide', flush); };
-            }, []);
-            const save = () => { clearTimeout(commitTimer.current); commit(session); ping('Sesión guardada'); };
-            const delEntry = (id) => { if (confirm('¿Borrar esta sesión?')) setHistory(h => h.filter(x => x.id !== id)); };
+            const save = () => { if (commit(session)) ping('Sesión guardada'); };
             const updEx = (i, fn) => setSession(s => ({ ...s, exercises: s.exercises.map((e, k) => k === i ? fn(JSON.parse(JSON.stringify(e))) : e) }));
             const delExAt = (i) => setSession(s => ({ ...s, exercises: s.exercises.filter((_, k) => k !== i) }));
             const pushEx = (b) => setSession(s => ({ ...s, exercises: [...s.exercises, JSON.parse(JSON.stringify(b))] }));
@@ -771,26 +836,68 @@
             const reqNotif = () => { if (typeof Notification === 'undefined') { ping('Notificaciones no soportadas'); return; } Notification.requestPermission().then(p => { setNotif(p); if (p === 'granted') ping('Recordatorio activado'); }); };
 
             /* ---- backups ---- */
+            const snapshot = () => {
+                // Incluir también cambios de la versión anterior pendientes de pasar al historial.
+                let hist = histRef.current;
+                for (const draft of Object.values(loadDrafts())) {
+                    if (draft?.date && draft.dayType && Array.isArray(draft.exercises) && hasContent(draft) && !hist.some(h => h.date === draft.date)) {
+                        hist = withSession(hist, draft);
+                    }
+                }
+                if (session.date && (saveError || hasContent(session))) hist = withSession(hist, session);
+                return hist;
+            };
             const exportBackup = () => {
                 const a = document.createElement('a');
-                a.href = URL.createObjectURL(new Blob([JSON.stringify({ profile, history, weightLog, version: 'MP3' }, null, 2)], { type: 'application/json' }));
+                const data = { profile, history: snapshot(), weightLog, templates, drafts: loadDrafts(), version: 'MP3' };
+                a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
                 a.download = `${todayStr()}_MDPower.json`; a.click();
-                const t = todayStr(); localStorage.setItem('mp2_lastbackup', t); setLastBackup(t); ping('Copia descargada');
+                setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+                const t = todayStr();
+                try { localStorage.setItem('mp2_lastbackup', t); } catch {}
+                setLastBackup(t); ping('Descarga solicitada');
             };
-            const importBackup = (e) => {
-                const f = e.target.files[0]; if (!f) return; const rd = new FileReader();
-                rd.onload = (ev) => {
+            const importBackup = e => {
+                const f = e.target.files[0]; if (!f) return;
+                const rd = new FileReader();
+                rd.onload = ev => {
                     try {
                         const d = JSON.parse(ev.target.result);
-                        if (d.history || d.weightLog) {
-                            const hist = (d.history || []).map(normEntry).filter(Boolean).sort((a, b) => new Date(b.date) - new Date(a.date));
-                            const wl = (d.weightLog || []).filter(x => x && x.date).sort((a, b) => new Date(b.date) - new Date(a.date));
-                            if (confirm(`¿Restaurar ${hist.length} sesiones y ${wl.length} pesos? Reemplaza los datos actuales.`)) {
-                                if (d.profile) setProfile(profileFrom(d.profile));
-                                clearTimeout(commitTimer.current); localStorage.removeItem(DRAFT_KEY); histRef.current = hist; setHistory(hist); setWeightLog(wl); setSession(loadDay(date, hist, false)); ping('Datos restaurados');
-                            }
-                        } else ping('Archivo no válido');
-                    } catch { ping('Error al leer el archivo'); }
+                        if (!Array.isArray(d.history) && !Array.isArray(d.weightLog)) return ping('Archivo no válido');
+                        const local = histRef.current;
+                        const drafts = loadDrafts();
+                        const occupied = new Set(local.map(h => h.date));
+                        for (const [k, draft] of Object.entries(drafts)) {
+                            if (draft.edited || draft.painSet || hasContent(draft)) occupied.add(k);
+                        }
+                        if (session.date && (hasContent(session) || saveError)) occupied.add(session.date);
+                        const added = [];
+                        for (const row of d.history || []) {
+                            if (!row?.date || occupied.has(row.date)) continue;
+                            const h = normEntry(row);
+                            added.push(h); occupied.add(h.date);
+                            delete drafts[h.date]; // plantilla vacía de una versión anterior
+                        }
+                        const weights = new Set(weightLog.map(w => w.date));
+                        const extra = (d.weightLog || []).filter(w => {
+                            if (!w?.date || weights.has(w.date)) return false;
+                            weights.add(w.date); return true;
+                        });
+                        for (const [k, draft] of Object.entries(d.drafts || {})) {
+                            if (!occupied.has(k) && draft?.date === k && Array.isArray(draft.exercises) && draft.edited) drafts[k] = draft;
+                        }
+                        const plans = { ...d.templates, ...templates };
+                        if (!confirm(`Añadir ${added.length} sesiones y ${extra.length} pesos. En fechas repetidas se conserva lo que hay en el móvil, incluidos tus borradores. ¿Continuar?`)) return;
+                        const byDate = (a, b) => b.date.localeCompare(a.date);
+                        const hist = [...local, ...added].sort(byDate);
+                        if (!persist(hist)) return;
+                        localStorage.setItem(DRAFT_KEY, JSON.stringify(drafts));
+                        if (!local.length && !weightLog.length && !hasContent(session) && d.profile) setProfile(profileFrom(d.profile));
+                        setTemplates(plans);
+                        setWeightLog([...weightLog, ...extra].sort(byDate));
+                        openSession(loadDay(date, hist, plans));
+                        ping('Copia combinada con los datos del móvil');
+                    } catch { ping('Error al leer o guardar la copia'); }
                 };
                 rd.readAsText(f); e.target.value = null;
             };
@@ -838,15 +945,15 @@
                 if (m.src === 'weight' || m.src === 'fat') {
                     [...weightLog].sort((a, b) => new Date(a.date) - new Date(b.date)).forEach(w => { const v = parseFloat(m.src === 'weight' ? w.w : w.fat); if (v > 0) pts.push({ v }); });
                 } else if (m.src === 'pain') {
-                    [...history].sort((a, b) => new Date(a.date) - new Date(b.date)).filter(h => h.painSet !== false).forEach(h => { pts.push({ v: Number((h.pain || {})[m.zone]) || 0 }); });
+                    [...history].sort((a, b) => new Date(a.date) - new Date(b.date)).filter(h => h.painSet !== false && h.pain?.[m.zone] != null).forEach(h => { pts.push({ v: Number((h.pain || {})[m.zone]) || 0 }); });
                 } else if (m.src === 'ppm') {
                     [...history].sort((a, b) => new Date(a.date) - new Date(b.date)).forEach(h => { const v = (h.exercises || []).filter(e => e.kind === 'cardio').map(e => Number((e.cardio || {}).ppm) || 0).filter(n => n > 0); if (v.length) pts.push({ v: Math.max(...v) }); });
                 } else {
                     [...history].sort((a, b) => new Date(a.date) - new Date(b.date)).forEach(h => {
                         const ex = (h.exercises || []).find(e => e.name === m.ex); if (!ex) return;
-                        if (m.src === 'maxW') { const ws = (ex.sets || []).map(s => parseFloat(s.w)).filter(n => n > 0); if (ws.length) pts.push({ v: Math.max(...ws) }); }
+                        if (m.src === 'maxW') { const ws = workSets(ex).map(s => parseFloat(s.w)).filter(n => n > 0); if (ws.length) pts.push({ v: Math.max(...ws) }); }
                         if (m.src === 'sumR') { const rs = (ex.sets || []).map(s => parseInt(s.r)).filter(n => n > 0); if (rs.length) pts.push({ v: rs.reduce((a, b) => a + b, 0) }); }
-                        if (m.src === 'maxSec') { const ss = (ex.sets || []).map(s => Number(s.sec) || 0).filter(n => n > 0); if (ss.length) pts.push({ v: Math.max(...ss) }); }
+                        if (m.src === 'maxSec') { const ss = (ex.sets || []).filter(s => s.done).map(s => Number(s.sec) || 0).filter(n => n > 0); if (ss.length) pts.push({ v: Math.max(...ss) }); }
                     });
                 }
                 return { pts, unit: m.unit, sec: m.src === 'maxSec' };
@@ -855,20 +962,20 @@
             /* ---------- HEADER ---------- */
             const Header = (
                 <div className="px-5 pt-[max(16px,var(--safe-t))] pb-3 flex items-center justify-between sticky top-0 z-20 bg-[#0B0F19]/85 backdrop-blur-xl">
-                    <div><h1 className="font-black text-xl tracking-tight leading-none">MOLDOVAN<span style={{ color: theme.accent }}>·POWER</span></h1><p className="text-[11px] text-slate-500 font-medium mt-1">Postura · Rehab · Gym</p></div>
+                    <div><h1 className="font-black text-xl tracking-tight leading-none">MOLDOVAN<span style={{ color: theme.accent }}>·POWER</span></h1><p className="text-[11px] text-slate-500 font-medium mt-1">Postura · Rehab · Gym · v3.1</p></div>
                     <div className="flex items-center gap-3">
                         <div className="flex items-center gap-1 px-2.5 py-1.5 rounded-full" style={{ background: streak > 0 ? '#F59E0B22' : '#1E293B' }}>
                             <span style={{ color: streak > 0 ? '#F59E0B' : '#475569' }}><Ic d={I.flame} s={16} /></span>
                             <span className="font-black text-sm" style={{ color: streak > 0 ? '#F59E0B' : '#475569' }}>{streak}</span>
                         </div>
-                        <div className="text-right"><div className="text-[10px] uppercase tracking-widest font-bold text-slate-500">Toca</div><div className="text-sm font-bold" style={{ color: DAYS[suggestType].accent }}>{DAYS[suggestType].short}</div></div>
+                        <div className="text-right"><div className="text-[10px] uppercase tracking-widest font-bold text-slate-500">Siguiente</div><div className="text-sm font-bold" style={{ color: DAYS[suggestType].accent }}>{DAYS[suggestType].short}</div></div>
                     </div>
                 </div>
             );
 
             const SetRows = (ex, i) => {
                 const showKg = ex.kind !== 'reps';
-                const total = (ex.sets || []).reduce((a, s) => a + (parseInt(s.r) || 0), 0);
+                const total = workSets(ex).reduce((a, s) => a + (parseInt(s.r) || 0), 0);
                 return (<>
                     {ex.sets.map((st, j) => (
                         <div key={j} className="flex gap-2 items-stretch">
@@ -879,15 +986,17 @@
                         </div>
                     ))}
                     <button onClick={() => updEx(i, x => { x.sets.push({ w: x.sets.at(-1)?.w || '', r: '' }); return x; })} className="w-full py-2.5 border border-dashed border-white/10 rounded-xl text-xs font-bold text-slate-500 flex items-center justify-center gap-1 tap"><Ic d={I.plus} s={14} /> Añadir serie</button>
-                    {ex.sets.length > 1 && total > 0 && <div className="text-right text-[11px] font-bold text-slate-500 pt-0.5">Total entreno: <span style={{ color: theme.accent }}>{total} reps</span></div>}
+                    {ex.sets.length > 1 && total > 0 && <div className="text-right text-[11px] font-bold text-slate-500 pt-0.5">Series efectivas · <span style={{ color: theme.accent }}>{total} reps</span></div>}
                 </>);
             };
 
             const LV = { red: { c: '#F43F5E', bg: '#F43F5E14', b: '#F43F5E44' }, amber: { c: '#F59E0B', bg: '#F59E0B14', b: '#F59E0B44' } };
             const ExerciseCard = (ex, i) => {
-                const last = lastPerf(ex.name);
+                const last = previous(history, date, ex);
+                const variant = !last && relatedVariants[ex.name];
+                const related = variant ? previous(history, date, { name: variant, kind: 'weighted' }) : null;
                 const st = exStatus(ex);
-                const pr = progress(ex);
+                const pr = progress(ex, last);
                 const restSec = ex.rest || (dayType === 'light' && ex.kind !== 'cardio' ? 90 : 0);
                 const ac = theme.accent;
                 return (<Card key={i} className="overflow-hidden fade-in" >
@@ -895,7 +1004,7 @@
                         <div className="min-w-0 flex-1">
                             <div className="font-bold text-sm leading-snug" style={{ color: st?.lvl === 'red' ? '#FDA4AF' : ac }}>{ex.name}</div>
                             {ex.target && <div className="text-[11px] font-bold text-slate-300 mt-0.5">{ex.target}</div>}
-                            {last && <div className="text-[10px] text-slate-500 mt-1 whitespace-pre-line leading-snug">{last}</div>}
+
                         </div>
                         <div className="flex items-center gap-2.5 shrink-0 ml-2 pt-0.5">
                             {restSec > 0 && <button onClick={() => { setRestAt(i); setRestNonce(n => n + 1); }} className="tap flex items-center gap-1 text-[11px] font-black px-2 py-1 rounded-lg" style={{ color: ac, background: ac + '1F' }} aria-label={`Descanso ${restSec} segundos`}><Ic d={I.clock} s={15} /> {fmt(restSec)}</button>}
@@ -904,6 +1013,14 @@
                         </div>
                     </div>
                     <div className="px-4 pt-3 space-y-2">
+                        {last ? <div className="rounded-xl bg-white/[0.05] px-3 py-2 text-xs">
+                            <div className="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Última vez · {shortDate(last.day.date)}</div>
+                            <div className="font-bold text-slate-100 tabular-nums mt-0.5">{summary(last.ex)}</div>
+                        </div> : (ex.kind === 'weighted' || ex.kind === 'reps') && <div className="text-xs text-slate-400">
+                            Sin series previas de este ejercicio.
+                            {related && <div className="mt-1">Otra variante · {variant} · {shortDate(related.day.date)} · {summary(related.ex)}. Cargas no comparables.</div>}
+                        </div>}
+                        {ex.guide && <a className="block text-xs underline text-slate-300" href={ex.guide} target="_blank" rel="noreferrer">Ver guía del ejercicio (NHS)</a>}
                         {ex.cue && <p className="text-[11.5px] leading-relaxed text-slate-300 rounded-xl p-2.5 border-l-2" style={{ background: ac + '0D', borderColor: ac }}>{ex.cue}</p>}
                         {ex.cond && <p className="text-[11px] leading-relaxed text-amber-200/90 bg-amber-500/[0.07] rounded-xl p-2.5">{ex.cond}</p>}
                         {st && <p className="text-[11px] font-bold leading-relaxed rounded-xl p-2.5 border" style={{ color: LV[st.lvl].c, background: LV[st.lvl].bg, borderColor: LV[st.lvl].b }}>{st.lvl === 'red' ? 'Semáforo rojo · ' : 'Modo protección · '}{st.txt}</p>}
@@ -943,6 +1060,10 @@
             return (
                 <div className="min-h-screen text-slate-100 max-w-md mx-auto flex flex-col" style={{ '--accent': theme.accent }}>
                     {Header}
+                    {saveError && <div role="alert" className="sticky top-16 z-20 bg-rose-950 px-4 py-3 text-xs font-bold">
+                        Error al guardar. Descarga una copia antes de salir o cambiar de día.
+                        <button onClick={exportBackup} className="underline ml-2">Descargar copia</button>
+                    </div>}
                     <div className="flex-1 overflow-y-auto no-scrollbar px-4 pb-28">
 
                         {tab === 'today' && (
@@ -959,7 +1080,7 @@
                                     </div>
                                 )}
                                 <Card className="p-2 flex items-center gap-2">
-                                    <input type="date" value={date} onChange={e => setDate(e.target.value)} className="bg-transparent flex-1 min-w-0 font-bold px-2 outline-none" />
+                                    <input type="date" value={date} onChange={e => e.target.value && setDate(e.target.value)} className="bg-transparent flex-1 min-w-0 font-bold px-2 outline-none" />
                                     <select value={dayType} onChange={e => changeDay(e.target.value)} className="bg-transparent font-black text-[13px] text-right outline-none px-2 max-w-[58%]" style={{ color: theme.accent }}>{(ORDER.includes(dayType) ? ORDER : [...ORDER, dayType]).map(k => <option key={k} value={k}>{(DAYS[k] || DAYS.rest).label}</option>)}</select>
                                 </Card>
                                 <div className="flex items-center gap-2 px-1"><div className="h-2 w-2 rounded-full shrink-0" style={{ background: theme.accent }} /><span className="text-xs font-semibold text-slate-400">{theme.sub}</span></div>
@@ -977,7 +1098,7 @@
                                                 <span className="w-3 h-3 rounded-full shrink-0" style={{ background: col, boxShadow: `0 0 10px ${col}` }} />
                                                 <div className="text-left min-w-0">
                                                     <div className="text-[10px] font-black uppercase tracking-widest text-slate-400">Semáforo de hoy</div>
-                                                    <div className="text-xs font-bold truncate" style={{ color: lvl ? col : '#94A3B8' }}>{!lvl ? 'Antes de entrenar: ¿cómo están tus zonas?' : lvl === 'green' ? 'Todo en verde · entreno normal' : `${ZONES.filter(z => (session.pain[z.k] || 0) >= 3).map(z => `${z.short} ${session.pain[z.k]}`).join(' · ')} · ${affected} ejercicio${affected === 1 ? '' : 's'} adaptado${affected === 1 ? '' : 's'}`}</div>
+                                                    <div className="text-xs font-bold truncate" style={{ color: lvl ? col : '#94A3B8' }}>{!lvl ? 'Antes de entrenar: ¿cómo están tus zonas?' : lvl === 'green' ? 'Si un ejercicio duele, omítelo' : `${ZONES.filter(z => (session.pain[z.k] || 0) >= 3).map(z => `${z.short} ${session.pain[z.k]}`).join(' · ')} · ${affected} ejercicio${affected === 1 ? '' : 's'} adaptado${affected === 1 ? '' : 's'}`}</div>
                                                 </div>
                                             </div>
                                             <span className="text-slate-500 shrink-0" style={{ transform: open ? 'rotate(90deg)' : 'none', transition: '.2s' }}><Ic d={I.chev} s={18} /></span>
@@ -988,10 +1109,24 @@
                                                 <button onClick={() => { setSession(s => ({ ...s, painSet: true, pain: emptyPain() })); setPainOpen(false); }} className="flex-1 py-2.5 rounded-xl text-xs font-black tap border border-emerald-500/30 text-emerald-300">Todo a 0</button>
                                                 <button onClick={() => { setSession(s => ({ ...s, painSet: true })); setPainOpen(false); }} className="flex-1 py-2.5 rounded-xl text-xs font-black tap text-white" style={{ background: theme.accent }}>Listo</button>
                                             </div>
-                                            <p className="text-[10px] text-slate-500 leading-relaxed">0-2 verde: entreno normal · 3-4 ámbar: modo protección en los ejercicios que cargan esa zona · 5+ rojo: sáltalos y coméntalo con el fisio. Pon también cómo amaneció la rodilla: el dolor sinovial aparece 24-48 h después.</p>
+                                            <p className="text-[10px] text-slate-500 leading-relaxed">Si aparece dolor, para. El color solo resume lo que has anotado. Consulta con tu fisio antes de probar alternativas.</p>
                                         </div>}
                                     </Card>);
                                 })()}
+
+                                {reference && <details key={date + dayType} className="rounded-2xl bg-[#121826] border border-white/[0.08] px-4 py-3">
+                                    <summary className="cursor-pointer text-xs font-bold text-slate-200">
+                                        {previousType ? 'Última vez' : 'Entreno anterior'} · {DAYS[reference.dayType]?.short || reference.dayType} · {shortDate(reference.date)}
+                                    </summary>
+                                    <div className="mt-3 space-y-2 text-xs">
+                                        {!previousType && <p className="text-slate-400">Sin registro previo de {theme.label}.</p>}
+                                        {reference.exercises.filter(recorded).map((ex, i) => <div key={i}>
+                                            <div className="text-slate-400">{ex.name}</div>
+                                            <div className="font-semibold tabular-nums">{summary(ex)}</div>
+                                        </div>)}
+                                        {reference.notes && <p className="whitespace-pre-wrap break-words border-t border-white/10 pt-2 text-amber-200">{reference.notes}</p>}
+                                    </div>
+                                </details>}
 
                                 {BLOCK_ORDER.map(bk => {
                                     const items = session.exercises.map((ex, i) => [ex, i]).filter(([ex]) => (BLOCKS[ex.block] ? ex.block : 'main') === bk);
@@ -1029,17 +1164,15 @@
                                 </Card>
 
                                 <button onClick={save} className="w-full py-5 rounded-2xl font-black text-base text-white flex items-center justify-center gap-2 tap" style={{ background: theme.accent, boxShadow: `0 10px 30px -10px ${theme.accent}` }}><Ic d={I.save} /> GUARDAR SESIÓN</button>
-                                <p className="text-center text-[10px] font-bold text-slate-500 -mt-1">{history.some(h => h.date === date) ? `✓ Guardado automáticamente${autoAt ? ` · ${autoAt}` : ''}` : 'Se guarda solo en cuanto apuntes series, tiempos, cardio o notas.'}</p>
+                                <p className="text-center text-[10px] font-bold text-slate-500 -mt-1">{saveError ? 'Pendiente de guardar' : history.some(h => h.date === date) ? `✓ Guardado automáticamente${autoAt ? ` · ${autoAt}` : ''}` : 'Se guarda solo en cuanto apuntes series, tiempos, cardio o notas.'}</p>
                                 {history.find(h => h.date === date) && (
                                     <button onClick={() => {
                                         const entry = history.find(h => h.date === date); if (!entry) return;
                                         if (!confirm('¿Borrar la sesión guardada de este día?')) return;
                                         const newHist = history.filter(x => x.id !== entry.id);
-                                        clearTimeout(commitTimer.current); histRef.current = newHist; dropDraft(date);
-                                        setHistory(newHist); setAutoAt('');
-                                        const sg = newHist.length ? nextAfter(newHist[0].dayType) : ORDER[0];
-                                        const ls = newHist.find(x => x.dayType === sg);
-                                        setSession({ date, dayType: sg, pain: emptyPain(), painSet: false, notes: '', exercises: seed(sg, profile.oneRM, ls ? ls.exercises : null, baseFor(sg)) });
+                                        if (!persist(newHist)) return;
+                                        dropDraft(date);
+                                        openSession(loadDay(date, newHist));
                                         ping('Sesión borrada');
                                     }} className="w-full py-3 rounded-2xl font-bold text-xs text-rose-400/80 flex items-center justify-center gap-2 tap border border-rose-500/20"><Ic d={I.trash} s={14} /> Borrar sesión guardada</button>
                                 )}
@@ -1234,15 +1367,16 @@
                                     <h3 className="text-[10px] font-black uppercase tracking-widest text-slate-500">Copia de seguridad</h3>
                                     <p className="text-[10px] text-slate-500">{lastBackup ? `Última copia: ${lastBackup} (hace ${daysSinceBackup} días).` : 'Aún no has hecho ninguna copia.'} La app te avisa a los 14 días. Se guarda en Descargas con nombre fecha_MDPower.json.</p>
                                     <button onClick={exportBackup} className="w-full bg-[#0B0F19] border border-white/[0.06] py-3.5 rounded-xl font-bold text-sm flex items-center justify-center gap-2 tap"><Ic d={I.save} s={18} /> Descargar copia (JSON)</button>
+                                    <p className="text-xs text-slate-400">Solo se añaden fechas que faltan. Si coinciden, se conserva lo que guardaste en este dispositivo.</p>
                                     <input type="file" ref={fileRef} onChange={importBackup} className="hidden" accept=".json" />
-                                    <button onClick={() => fileRef.current.click()} className="w-full border border-white/10 py-3.5 rounded-xl font-bold text-sm text-slate-400 flex items-center justify-center gap-2 tap"><Ic d={I.up} s={18} /> Restaurar copia (JSON)</button>
+                                    <button onClick={() => fileRef.current.click()} className="w-full border border-white/10 py-3.5 rounded-xl font-bold text-sm text-slate-400 flex items-center justify-center gap-2 tap"><Ic d={I.up} s={18} /> Combinar copia (JSON)</button>
                                 </Card>
                                 <Card className="p-5 space-y-3">
                                     <h3 className="text-[10px] font-black uppercase tracking-widest text-slate-500">Informe</h3>
                                     <div className="flex gap-1.5">{[[30, '1M'], [90, '3M'], [180, '6M'], [365, '1A'], [9999, 'TODO']].map(([rv, l]) => <button key={rv} onClick={() => setRange(rv)} className="flex-1 py-2 text-[11px] font-bold rounded-lg border tap" style={range === rv ? { background: theme.accent, borderColor: theme.accent, color: '#fff' } : { borderColor: '#ffffff14', color: '#64748b' }}>{l}</button>)}</div>
                                     <button onClick={exportReport} className="w-full bg-[#0B0F19] border border-white/[0.06] py-3.5 rounded-xl font-bold text-sm flex items-center justify-center gap-2 tap"><Ic d={I.sheet} s={18} /> Descargar informe</button>
                                 </Card>
-                                <p className="text-center text-[10px] text-slate-600 pt-2">Moldovan Power · datos en este dispositivo</p>
+                                <p className="text-center text-[10px] text-slate-600 pt-2">Moldovan Power v3.1 · datos en este dispositivo</p>
                             </div>
                         )}
                     </div>
@@ -1264,7 +1398,7 @@
     </script>
     <script>
         if ('serviceWorker' in navigator) {
-            navigator.serviceWorker.register('./sw.js');
+            navigator.serviceWorker.register('./sw.js?v=3.1', { updateViaCache: 'none' }).catch(() => {});
         }
     </script>
 </body>
