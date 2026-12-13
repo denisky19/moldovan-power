@@ -379,11 +379,12 @@
         };
         const keyName = name => (name || '').trim().toLowerCase().replace(/\s+/g, ' ');
         // Historial ordenado de más reciente a más antiguo. Ignorar huecos y días futuros.
-        const previous = (hist, date, ex) => {
+        const hasNote = ex => typeof ex.userNote === 'string' && !!ex.userNote.trim();
+        const previous = (hist, date, ex, qualifies = recorded) => {
             for (const day of hist) {
                 if (day.date >= date) continue;
                 const match = day.exercises.find(p => keyName(p.name) === keyName(ex.name)
-                    && p.kind === ex.kind && (p.kind !== 'cardio' || p.cardio?.method === ex.cardio?.method) && recorded(p));
+                    && p.kind === ex.kind && (p.kind !== 'cardio' || p.cardio?.method === ex.cardio?.method) && qualifies(p));
                 if (match) return { day, ex: match };
             }
             return null;
@@ -391,6 +392,7 @@
         const seed = (base, hist, date) => {
             const list = JSON.parse(JSON.stringify(base));
             for (const ex of list) {
+                delete ex.userNote; // Las notas pertenecen a la sesión, nunca a la plantilla.
                 if (ex.kind !== 'weighted' || ex.optional) continue;
                 const prior = previous(hist, date, ex);
                 if (!prior) continue;
@@ -472,7 +474,7 @@
         };
         const dropDraft = (date) => { try { const d = loadDrafts(); delete d[date]; localStorage.setItem(DRAFT_KEY, JSON.stringify(d)); } catch (e) {} };
         // ¿Hay entreno real apuntado? (no cuenta lo que viene pre-rellenado)
-        const hasContent = (sess) => !!(sess.notes || '').trim() || (sess.exercises || []).some(e =>
+        const hasContent = (sess) => !!(sess.notes || '').trim() || (sess.exercises || []).some(hasNote) || (sess.exercises || []).some(e =>
             e.kind === 'checklist' ? !!e.done
             : e.kind === 'cardio' ? ['time', 'km', 'ppm', 'rounds'].some(k => (e.cardio || {})[k])
             : e.kind === 'timer' ? (e.sets || []).some(x => x.done)
@@ -629,6 +631,38 @@
                 : c.method === 'elliptical' ? <div className="flex gap-2">{F('time', 'Tiempo (min)')}{F('ppm', 'Pulsaciones med.')}</div>
                 : <div className="flex gap-2">{F('km', 'Km')}{F('time', 'Tiempo (min)')}{F('ppm', 'Puls. med.')}</div>}
                 {ppm > HR_CAP && <p className="text-[11px] font-bold rounded-xl p-2.5" style={{ color: '#FDA4AF', background: '#F43F5E1A' }}>Más de {HR_CAP} ppm. Mientras moleste el esternón o el costado, quédate en 140-150 (nada de sprints).</p>}
+            </div>);
+        };
+
+        // ex.note contiene indicaciones de las rutinas antiguas. La anotación personal es independiente.
+        const ExerciseNote = ({ ex, accent, onChange }) => {
+            const [open, setOpen] = useState(false);
+            const field = useRef(null);
+            React.useLayoutEffect(() => {
+                if (!open) return;
+                const input = field.current;
+                input.focus();
+                input.setSelectionRange(input.value.length, input.value.length);
+            }, [open]);
+            const hasText = hasNote(ex);
+            const label = hasText ? 'Editar nota' : 'Añadir nota';
+            return (<div className="mx-4 border-t border-white/[0.07]">
+                {open ? <div className="pb-3">
+                    <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-bold text-slate-400">Nota del ejercicio</span>
+                        <button type="button" className="tap text-xs font-bold min-h-11 px-2" style={{ color: accent }}
+                            onClick={() => setOpen(false)}>Listo</button>
+                    </div>
+                    <textarea ref={field} rows={2} aria-label={`Nota de ${ex.name}`} placeholder="Sensaciones, ajustes de la máquina…"
+                        className="block w-full rounded-xl bg-[#0B0F19] p-3 text-slate-100 border border-white/10 focus:border-[var(--accent)] outline-none scroll-mb-28"
+                        value={ex.userNote || ''} onChange={ev => onChange(ev.target.value)}
+                        onKeyDown={ev => { if (ev.key === 'Escape') setOpen(false); }} />
+                </div> : <button type="button" className="tap w-full text-left" aria-label={`${label} · ${ex.name}`} onClick={() => setOpen(true)}>
+                    <span className="flex items-center gap-1.5 min-h-11 text-xs font-bold text-slate-400">
+                        <Ic d={hasText ? I.book : I.plus} s={15} />{label}
+                    </span>
+                    {hasText && <span className="block whitespace-pre-wrap break-words pb-3 text-sm text-slate-200">{ex.userNote}</span>}
+                </button>}
             </div>);
         };
 
@@ -905,21 +939,23 @@
                 const lim = range === 9999 ? new Date(0) : new Date(Date.now() - range * 86400000);
                 const data = history.filter(h => new Date(h.date) >= lim).sort((a, b) => new Date(b.date) - new Date(a.date));
                 const wl = weightLog.filter(w => new Date(w.date) >= lim);
+                const noteCell = value => String(value || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\r?\n/g, '<br>');
                 const css = `font-family:Arial,Helvetica,sans-serif;`;
                 let html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="UTF-8"></head>
                 <body style="${css}background:#0B0F19;padding:24px;color:#E2E8F0;">
                 <div style="font-size:22px;font-weight:800;letter-spacing:-0.5px;">MOLDOVAN·POWER</div>
                 <div style="font-size:11px;color:#64748B;margin-bottom:18px;">Informe · ${todayStr()} · Racha actual ${streak} días</div>
                 <table style="${css}border-collapse:collapse;width:100%;font-size:12px;">
-                <tr style="background:#10B981;color:#fff;text-align:left;"><th style="padding:8px 10px;">Fecha</th><th style="padding:8px 10px;">Día</th><th style="padding:8px 10px;">P.Corp</th><th style="padding:8px 10px;">Ejercicio</th><th style="padding:8px 10px;">Serie</th><th style="padding:8px 10px;">Kg</th><th style="padding:8px 10px;">Dato</th>${ZONES.map(z => `<th style="padding:8px 10px;">${z.short}</th>`).join('')}<th style="padding:8px 10px;">Notas</th></tr>`;
+                <tr style="background:#10B981;color:#fff;text-align:left;"><th style="padding:8px 10px;">Fecha</th><th style="padding:8px 10px;">Día</th><th style="padding:8px 10px;">P.Corp</th><th style="padding:8px 10px;">Ejercicio</th><th style="padding:8px 10px;">Serie</th><th style="padding:8px 10px;">Kg</th><th style="padding:8px 10px;">Dato</th>${ZONES.map(z => `<th style="padding:8px 10px;">${z.short}</th>`).join('')}<th style="padding:8px 10px;">Notas</th><th style="padding:8px 10px;">Nota del ejercicio</th></tr>`;
                 let alt = false;
                 data.forEach(h => {
                     const dd = DAYS[h.dayType] || DAYS.rest; const bg = (alt = !alt) ? '#121826' : '#0F1521';
                     const base = `<td style="padding:7px 10px;color:#94A3B8;">${h.date}</td><td style="padding:7px 10px;color:${dd.accent};font-weight:700;">${dd.label}</td><td style="padding:7px 10px;">${h.bw}</td>`;
-                    const tail = `${ZONES.map(z => `<td style="padding:7px 10px;">${h.pain[z.k] ?? 0}</td>`).join('')}<td style="padding:7px 10px;color:#64748B;">${h.notes || ''}</td>`;
-                    const row = (mid) => { html += `<tr style="background:${bg};">${base}${mid}${tail}</tr>`; };
-                    if (!h.exercises || !h.exercises.length) { row(`<td colspan="4" style="padding:7px 10px;color:#475569;">—</td>`); return; }
+                    const tail = `${ZONES.map(z => `<td style="padding:7px 10px;">${h.pain[z.k] ?? 0}</td>`).join('')}<td style="padding:7px 10px;color:#64748B;">${noteCell(h.notes)}</td>`;
+                    const addRow = (mid, note = '') => { html += `<tr style="background:${bg};">${base}${mid}${tail}<td style="padding:7px 10px;">${noteCell(note)}</td></tr>`; };
+                    if (!h.exercises || !h.exercises.length) { addRow(`<td colspan="4" style="padding:7px 10px;color:#475569;">—</td>`); return; }
                     h.exercises.forEach(e => {
+                        const row = mid => addRow(mid, e.userNote);
                         if (e.kind === 'checklist') row(`<td style="padding:7px 10px;">${e.name}</td><td colspan="2"></td><td style="padding:7px 10px;">${e.done ? '✓' : '·'}</td>`);
                         else if (e.kind === 'cardio') { const c = e.cardio || {}; row(`<td style="padding:7px 10px;">${e.name} · ${CARDIO_METHODS[c.method] || ''}</td><td colspan="2"></td><td style="padding:7px 10px;">${[c.km && c.km + 'km', c.time && c.time + 'min', c.rounds && c.rounds + 'rnd', c.ppm && c.ppm + 'ppm'].filter(Boolean).join(' ')}</td>`); }
                         else if (e.kind === 'timer') (e.sets || []).forEach((s, i) => row(`<td style="padding:7px 10px;">${e.name}</td><td style="padding:7px 10px;">${i + 1}</td><td></td><td style="padding:7px 10px;">${fmt(Number(s.sec) || 0)} ${s.done ? '✓' : ''}</td>`));
@@ -962,7 +998,7 @@
             /* ---------- HEADER ---------- */
             const Header = (
                 <div className="px-5 pt-[max(16px,var(--safe-t))] pb-3 flex items-center justify-between sticky top-0 z-20 bg-[#0B0F19]/85 backdrop-blur-xl">
-                    <div><h1 className="font-black text-xl tracking-tight leading-none">MOLDOVAN<span style={{ color: theme.accent }}>·POWER</span></h1><p className="text-[11px] text-slate-500 font-medium mt-1">Postura · Rehab · Gym · v3.1</p></div>
+                    <div><h1 className="font-black text-xl tracking-tight leading-none">MOLDOVAN<span style={{ color: theme.accent }}>·POWER</span></h1><p className="text-[11px] text-slate-500 font-medium mt-1">Postura · Rehab · Gym · v3.2</p></div>
                     <div className="flex items-center gap-3">
                         <div className="flex items-center gap-1 px-2.5 py-1.5 rounded-full" style={{ background: streak > 0 ? '#F59E0B22' : '#1E293B' }}>
                             <span style={{ color: streak > 0 ? '#F59E0B' : '#475569' }}><Ic d={I.flame} s={16} /></span>
@@ -993,6 +1029,7 @@
             const LV = { red: { c: '#F43F5E', bg: '#F43F5E14', b: '#F43F5E44' }, amber: { c: '#F59E0B', bg: '#F59E0B14', b: '#F59E0B44' } };
             const ExerciseCard = (ex, i) => {
                 const last = previous(history, date, ex);
+                const lastNote = previous(history, date, ex, hasNote);
                 const variant = !last && relatedVariants[ex.name];
                 const related = variant ? previous(history, date, { name: variant, kind: 'weighted' }) : null;
                 const st = exStatus(ex);
@@ -1020,6 +1057,9 @@
                             Sin series previas de este ejercicio.
                             {related && <div className="mt-1">Otra variante · {variant} · {shortDate(related.day.date)} · {summary(related.ex)}. Cargas no comparables.</div>}
                         </div>}
+                        {lastNote && <div className="text-xs leading-relaxed text-amber-200/90 whitespace-pre-wrap break-words">
+                            <span className="font-bold">Última nota · {shortDate(lastNote.day.date)}</span><br />{lastNote.ex.userNote}
+                        </div>}
                         {ex.guide && <a className="block text-xs underline text-slate-300" href={ex.guide} target="_blank" rel="noreferrer">Ver guía del ejercicio (NHS)</a>}
                         {ex.cue && <p className="text-[11.5px] leading-relaxed text-slate-300 rounded-xl p-2.5 border-l-2" style={{ background: ac + '0D', borderColor: ac }}>{ex.cue}</p>}
                         {ex.cond && <p className="text-[11px] leading-relaxed text-amber-200/90 bg-amber-500/[0.07] rounded-xl p-2.5">{ex.cond}</p>}
@@ -1037,6 +1077,12 @@
                             {(ex.kind === 'weighted' || ex.kind === 'reps') && SetRows(ex, i)}
                         </div>
                     )}
+                    <ExerciseNote key={`${session.date}-${dayType}-${ex.name}-${i}`} ex={ex} accent={ac}
+                        onChange={text => updEx(i, x => {
+                            if (text) x.userNote = text;
+                            else delete x.userNote;
+                            return x;
+                        })} />
                     {restSec > 0 && restAt === i && <div className="px-4 pb-4"><RestTimer key={restNonce} accent={ac} seconds={restSec} onClose={() => setRestAt(null)} /></div>}
                 </Card>);
             };
@@ -1120,9 +1166,10 @@
                                     </summary>
                                     <div className="mt-3 space-y-2 text-xs">
                                         {!previousType && <p className="text-slate-400">Sin registro previo de {theme.label}.</p>}
-                                        {reference.exercises.filter(recorded).map((ex, i) => <div key={i}>
+                                        {reference.exercises.filter(ex => recorded(ex) || hasNote(ex)).map((ex, i) => <div key={i}>
                                             <div className="text-slate-400">{ex.name}</div>
-                                            <div className="font-semibold tabular-nums">{summary(ex)}</div>
+                                            {recorded(ex) && <div className="font-semibold tabular-nums">{summary(ex)}</div>}
+                                            {hasNote(ex) && <p className="whitespace-pre-wrap break-words text-amber-200">{ex.userNote}</p>}
                                         </div>)}
                                         {reference.notes && <p className="whitespace-pre-wrap break-words border-t border-white/10 pt-2 text-amber-200">{reference.notes}</p>}
                                     </div>
@@ -1376,7 +1423,7 @@
                                     <div className="flex gap-1.5">{[[30, '1M'], [90, '3M'], [180, '6M'], [365, '1A'], [9999, 'TODO']].map(([rv, l]) => <button key={rv} onClick={() => setRange(rv)} className="flex-1 py-2 text-[11px] font-bold rounded-lg border tap" style={range === rv ? { background: theme.accent, borderColor: theme.accent, color: '#fff' } : { borderColor: '#ffffff14', color: '#64748b' }}>{l}</button>)}</div>
                                     <button onClick={exportReport} className="w-full bg-[#0B0F19] border border-white/[0.06] py-3.5 rounded-xl font-bold text-sm flex items-center justify-center gap-2 tap"><Ic d={I.sheet} s={18} /> Descargar informe</button>
                                 </Card>
-                                <p className="text-center text-[10px] text-slate-600 pt-2">Moldovan Power v3.1 · datos en este dispositivo</p>
+                                <p className="text-center text-[10px] text-slate-600 pt-2">Moldovan Power v3.2 · datos en este dispositivo</p>
                             </div>
                         )}
                     </div>
@@ -1398,7 +1445,7 @@
     </script>
     <script>
         if ('serviceWorker' in navigator) {
-            navigator.serviceWorker.register('./sw.js?v=3.1', { updateViaCache: 'none' }).catch(() => {});
+            navigator.serviceWorker.register('./sw.js?v=3.2', { updateViaCache: 'none' }).catch(() => {});
         }
     </script>
 </body>
